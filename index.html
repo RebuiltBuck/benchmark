@@ -873,6 +873,7 @@ Front Squat (Barbell)|Quads|Barbell|wr
 Goblet Squat|Quads|Kettlebell|wr
 Leg Press|Quads|Machine|wr
 Hack Squat|Quads|Machine|wr
+Pendulum Squat|Quads|Machine|wr
 Leg Extension|Quads|Machine|wr
 Bulgarian Split Squat|Quads|Dumbbell|wr
 Lunge (Dumbbell)|Quads|Dumbbell|wr
@@ -1683,7 +1684,7 @@ function viewMore() {
     ${demoN ? `<button class="row" data-act="demo-clear"><div class="row-l">Remove demo data<div class="small muted">${demoN} demo workouts</div></div>${ic('right', 'chev')}</button>` : `<button class="row" data-act="demo-load"><div class="row-l">Load demo data<div class="small muted">Sample workouts to explore</div></div>${ic('right', 'chev')}</button>`}
     <button class="row" data-act="erase"><div class="row-l" style="color:var(--bad)">Erase all data</div></button>
   </div>
-  <p class="muted small foot">Your data stays on this phone. Back up now and then.<br>Version 42</p>`;
+  <p class="muted small foot">Your data stays on this phone. Back up now and then.<br>Version 43</p>`;
 }
 
 // =====================================================================
@@ -3389,7 +3390,7 @@ function exportFoodCSV() {
 // ---------- next-weight suggestions ----------
 function incFor(exId) {
   const ex = getEx(exId); const lb = U() === 'lb';
-  const big = (ex.equip === 'Barbell' && /Squat|Deadlift|Rack Pull|Hip Thrust/.test(ex.name)) || ex.name === 'Leg Press' || ex.name === 'Hack Squat';
+  const big = (ex.equip === 'Barbell' && /Squat|Deadlift|Rack Pull|Hip Thrust/.test(ex.name)) || ex.name === 'Leg Press' || ex.name === 'Hack Squat' || ex.name === 'Pendulum Squat';
   return lb ? (big ? 10 : 5) * KG_PER_LB : (big ? 5 : 2.5);
 }
 function suggestFor(e, prevSets) {
