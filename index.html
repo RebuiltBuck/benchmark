@@ -290,6 +290,7 @@ button.row { width: 100%; text-align: left; }
 .ex-head { display: flex; align-items: center; gap: 4px; justify-content: space-between; padding-left: 4px; }
 .exname { font-weight: 700; font-size: 1.0625rem; color: var(--accent); text-align: left; padding: 6px 0; line-height: 1.25; }
 .ex-meta { display: flex; align-items: center; gap: 8px; padding: 0 4px; flex-wrap: wrap; }
+.unit-note { padding: 2px 4px 0; }
 .exnote { margin-top: 8px; font-size: .9375rem; min-height: 40px; }
 .sets { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
 .sethead, .setrow { display: grid; grid-template-columns: var(--cols); gap: 6px; align-items: center; }
@@ -982,6 +983,9 @@ const toDispW = kg => kg == null ? null : (U() === 'lb' ? kg / KG_PER_LB : kg);
 const fromDispW = v => v == null ? null : (U() === 'lb' ? v * KG_PER_LB : v);
 function fmtNum(n, dp = 1) { if (n == null || isNaN(n)) return ''; const f = Math.pow(10, dp); return String(Math.round(n * f) / f); }
 const fmtW = kg => fmtNum(toDispW(kg), 1);
+// a machine can show kg while the app is in lb (or the other way): its sets are typed in that unit and saved in the app's unit
+const exUnitOf = exId => (S.settings.exUnits || {})[exId] || U();
+const toDispWU = (kg, u) => kg == null ? null : (u === 'lb' ? kg / KG_PER_LB : kg);
 const fmtBig = n => n == null ? '' : Math.round(n).toLocaleString();
 const isShortD = type => type === 'wdist';
 function dUnit(type) { const mi = S.settings.distUnit === 'mi'; return isShortD(type) ? (mi ? 'yd' : 'm') : (mi ? 'mi' : 'km'); }
@@ -1684,7 +1688,7 @@ function viewMore() {
     ${demoN ? `<button class="row" data-act="demo-clear"><div class="row-l">Remove demo data<div class="small muted">${demoN} demo workouts</div></div>${ic('right', 'chev')}</button>` : `<button class="row" data-act="demo-load"><div class="row-l">Load demo data<div class="small muted">Sample workouts to explore</div></div>${ic('right', 'chev')}</button>`}
     <button class="row" data-act="erase"><div class="row-l" style="color:var(--bad)">Erase all data</div></button>
   </div>
-  <p class="muted small foot">Your data stays on this phone. Back up now and then.<br>Version 43</p>`;
+  <p class="muted small foot">Your data stays on this phone. Back up now and then.<br>Version 44</p>`;
 }
 
 // =====================================================================
@@ -1773,11 +1777,11 @@ function computePH(e, prev) {
   });
   return out;
 }
-function colLabel(f, type) {
-  if (f === 'w') return type === 'wbw' ? '+' + U() : type === 'abw' ? '−' + U() : U();
+function colLabel(f, type, u = U()) {
+  if (f === 'w') return type === 'wbw' ? '+' + u : type === 'abw' ? '−' + u : u;
   if (f === 'r') return 'Reps'; if (f === 't') return 'Time'; if (f === 'd') return dUnit(type); return f;
 }
-function dispVal(f, v, type) { if (v == null) return ''; if (f === 'w') return fmtW(v); if (f === 't') return fmtTime(v); if (f === 'd') return fmtD(v, type); return String(v); }
+function dispVal(f, v, type, u) { if (v == null) return ''; if (f === 'w') return u ? fmtNum(toDispWU(v, u), 1) : fmtW(v); if (f === 't') return fmtTime(v); if (f === 'd') return fmtD(v, type); return String(v); }
 function editorHTML(ctx) {
   const w = draftOf(ctx); if (!w) return '';
   let h = '<div class="meta">';
@@ -1807,7 +1811,8 @@ function cardHTML(ctx, ei) {
   const ph = live ? computePH(e, prev) : [];
   const fw = showPrev ? 'minmax(2.9rem,4.6rem)' : 'minmax(3rem,1fr)';
   const cols = ['2.3rem', showPrev ? 'minmax(3rem,1fr)' : null, ...T.f.map(() => fw), showRPE ? 'minmax(2.5rem,3.2rem)' : null, live ? '2.75rem' : null].filter(Boolean).join(' ');
-  const head = `<div class="sethead"><span>Set</span>${showPrev ? '<span>Previous</span>' : ''}${T.f.map(f => `<span>${esc(colLabel(f, type))}</span>`).join('')}${showRPE ? '<span>RPE</span>' : ''}${live ? `<span aria-label="Done">${ic('check')}</span>` : ''}</div>`;
+  const wu = exUnitOf(e.exId), otherU = wu !== U();
+  const head = `<div class="sethead"><span>Set</span>${showPrev ? '<span>Previous</span>' : ''}${T.f.map(f => `<span>${esc(colLabel(f, type, wu))}</span>`).join('')}${showRPE ? '<span>RPE</span>' : ''}${live ? `<span aria-label="Done">${ic('check')}</span>` : ''}</div>`;
   let no = 0;
   const rows = e.sets.map((s, si) => {
     let lab; if (s.type === 'w') lab = 'W'; else { no++; lab = s.type === 'd' ? 'D' : s.type === 'f' ? 'F' : String(no); }
@@ -1815,7 +1820,7 @@ function cardHTML(ctx, ei) {
     const cells = T.f.map(f => {
       const mode = f === 'r' || f === 't' ? 'numeric' : 'decimal';
       const phv = live ? ph[si][f] : null;
-      return `<input class="cell" data-f="${f}" inputmode="${mode}" enterkeyhint="done" autocomplete="off" value="${esc(dispVal(f, s[f], type))}" placeholder="${esc(live ? dispVal(f, phv, type) : (f === 't' ? 'm:ss' : ''))}" aria-label="${esc(colLabel(f, type))}, set ${lab}">`;
+      return `<input class="cell" data-f="${f}" inputmode="${mode}" enterkeyhint="done" autocomplete="off" value="${esc(dispVal(f, s[f], type, wu))}" placeholder="${esc(live ? dispVal(f, phv, type, wu) : (f === 't' ? 'm:ss' : ''))}" aria-label="${esc(colLabel(f, type, wu))}, set ${lab}">`;
     }).join('');
     return `<div class="swipewrap" data-si="${si}"><div class="swipe-bg" aria-hidden="true">${ic('trash')}</div><div class="setrow ${s.done ? 'done' : ''}" data-si="${si}">
       <button class="setno t-${s.type || 'n'}" data-act="set-type" aria-label="Set ${lab} options">${lab}</button>
@@ -1828,13 +1833,18 @@ function cardHTML(ctx, ei) {
   const rest = restFor(e); const ssg = ssGroups(w)[ei];
   return `<section class="card excard${ssg ? ' in-ss' : ''}${live && e.sets.length && e.sets.every(x => x.done) ? ' complete' : ''}" data-ei="${ei}">${ssg ? `<div class="ss-tag">${ic('link')} Superset ${ssg.letter}</div>` : ''}
     <div class="ex-head"><button class="exname" data-act="ex-detail" data-exid="${e.exId}">${esc(ex.name)}</button>${loaderOK(ex) ? `<button class="icon-btn ld-btn" data-act="ex-plates" aria-pressed="${!!ldState(ctx, ei)}" aria-label="Plate loader for ${esc(ex.name)}">${ic('plates')}</button>` : ''}<button class="icon-btn" data-act="ex-menu" aria-label="Options for ${esc(ex.name)}">${ic('dots')}</button></div>
-    <div class="ex-meta"><button class="chip" data-act="ex-rest">${ic('timer')} Rest ${rest ? fmtTime(rest) : 'off'}</button><span class="muted small">${esc(ex.muscle)} · ${esc(ex.equip)}</span></div>
+    <div class="ex-meta"><button class="chip" data-act="ex-rest">${ic('timer')} Rest ${rest ? fmtTime(rest) : 'off'}</button>${otherU ? `<button class="chip on" data-act="ex-unit" aria-label="Typing ${wu} for this machine. Tap to switch back to ${U()}">Machine in ${wu}</button>` : ''}<span class="muted small">${esc(ex.muscle)} · ${esc(ex.equip)}</span></div>
     ${ldPanel(ctx, ei, e, ex)}
     ${ctx === 'active' ? suggestHTML(e, prev) : ''}
     ${e.note != null && live ? `<textarea class="txt exnote" data-note rows="1" placeholder="Note for this exercise">${esc(e.note)}</textarea>` : ''}
     <div class="sets" style="--cols:${cols}">${head}${rows}</div>
+    ${otherU ? `<p class="muted small unit-note">${unitNote(e, wu)}</p>` : ''}
     <button class="btn ghost block addset" data-act="add-set">${ic('plus')} Add set</button>
   </section>`;
+}
+function unitNote(e, wu) {
+  const ws = e.sets.filter(s => s.w != null && s.type !== 'w').map(s => fmtW(s.w));
+  return ws.length ? `Saved in ${U()}: ${ws.join(' · ')}` : `Type the ${wu} shown on the machine. Benchmark saves it in ${U()}.`;
 }
 function renderEditor(ctx) {
   const el = sheetEl(ctx); if (!el) return;
@@ -1846,11 +1856,11 @@ function rerenderCard(ctx, ei) {
   const card = $(`.excard[data-ei="${ei}"]`, el);
   if (card) card.outerHTML = cardHTML(ctx, ei); else renderEditor(ctx);
 }
-function parseField(f, raw, type) {
+function parseField(f, raw, type, u) {
   raw = String(raw).trim().replace(',', '.'); if (raw === '') return null;
   if (f === 't') return parseTime(raw);
   const n = parseFloat(raw); if (isNaN(n)) return null;
-  if (f === 'w') return fromDispW(n);
+  if (f === 'w') return u ? (u === 'lb' ? n * KG_PER_LB : n) : fromDispW(n);
   if (f === 'd') return fromDispD(n, type);
   if (f === 'r') return Math.max(0, Math.round(n));
   if (f === 'rpe') return clamp(Math.round(n * 2) / 2, 1, 10);
@@ -1974,6 +1984,11 @@ async function addExercises(ctx) {
   const cards = $$('.excard', sheetEl(ctx)); const first = cards[cards.length - ids.length];
   if (first) first.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+function toggleExUnit(ctx, ei) {
+  const e = draftOf(ctx).exercises[ei]; const m = { ...(S.settings.exUnits || {}) };
+  if (exUnitOf(e.exId) === U()) m[e.exId] = U() === 'lb' ? 'kg' : 'lb'; else delete m[e.exId];
+  S.settings.exUnits = m; commit('settings'); rerenderCard(ctx, ei);
+}
 async function exMenu(ctx, ei) {
   const w = draftOf(ctx), e = w.exercises[ei], ex = getEx(e.exId), live = ctx !== 'routine';
   const opts = [];
@@ -1986,11 +2001,13 @@ async function exMenu(ctx, ei) {
   if (ei > 0) opts.push({ v: 'up', label: 'Move up' });
   if (ei < w.exercises.length - 1) opts.push({ v: 'down', label: 'Move down' });
   if (ex.equip === 'Barbell' && isWType(ex.type)) opts.push({ v: 'plates', label: 'Plate calculator' });
+  if (isWType(typeOf(e.exId))) { const o = U() === 'lb' ? 'kg' : 'lb'; opts.push(exUnitOf(e.exId) === U() ? { v: 'unit', label: `Machine shows ${o}`, sub: `Type ${o}, saved as ${U()}` } : { v: 'unit', label: `Back to ${U()} for this exercise` }); }
   opts.push({ v: 'detail', label: 'History and records' });
   opts.push({ v: 'remove', label: 'Remove exercise', danger: true });
   const v = await actionSheet(ex.name, opts); if (!v) return;
   if (v === 'note') { e.note = e.note != null ? null : ''; touch(ctx); rerenderCard(ctx, ei); if (e.note === '') { const t = $(`.excard[data-ei="${ei}"] [data-note]`, sheetEl(ctx)); if (t) t.focus(); } }
   else if (v === 'rest') await exRest(ctx, ei);
+  else if (v === 'unit') toggleExUnit(ctx, ei);
   else if (v === 'replace') {
     const ids = await pickExercises({ title: 'Replace with', multi: false }); if (!ids || !ids.length) return;
     e.exId = ids[0]; e.sets = e.sets.map(s => ({ type: s.type || 'n', done: false, w: null, r: null, t: null, d: null }));
@@ -4102,6 +4119,7 @@ const ACT = {
   'ex-plates': (el, c) => toggleLoader(c.ctx, c.ei),
   'ld-clear': (el, c) => { const L = ldState(c.ctx, c.ei); if (L) { L.per = []; ldApply(c.ctx, c.ei); } },
   'ex-rest': (el, c) => exRest(c.ctx, c.ei),
+  'ex-unit': (el, c) => toggleExUnit(c.ctx, c.ei),
   'ex-detail': el => openExDetail(el.dataset.exid),
   'set-type': (el, c) => setTypeMenu(c.ctx, c.ei, c.si),
   'use-prev': (el, c) => {
@@ -4254,7 +4272,17 @@ document.addEventListener('input', ev => {
   const t = ev.target;
   if (t.matches('.cell[data-f]')) {
     const c = ctxInfo(t); const w = draftOf(c.ctx); if (!w || c.ei == null) return; const e = w.exercises[c.ei]; const s = e && e.sets[c.si]; if (!s) return;
-    s[t.dataset.f] = parseField(t.dataset.f, t.value, typeOf(e.exId)); touch(c.ctx);
+    const f = t.dataset.f, type = typeOf(e.exId), wu = exUnitOf(e.exId), old = s[f];
+    s[f] = parseField(f, t.value, type, wu); touch(c.ctx);
+    if (f === 'w') {
+      // later sets that still had the old weight (or none) follow the new one, so changing set 1 updates the rest
+      const card = t.closest('.excard');
+      if (s.type !== 'w') e.sets.forEach((q, j) => {
+        if (j <= c.si || q.done || q.type === 'w') return;
+        if (q.w == null || (old != null && Math.abs(q.w - old) < 1e-6)) { q.w = s.w; const inp = card && card.querySelector(`.swipewrap[data-si="${j}"] .cell[data-f="w"]`); if (inp) inp.value = dispVal('w', q.w, type, wu); }
+      });
+      const note = card && card.querySelector('.unit-note'); if (note) note.textContent = unitNote(e, wu);
+    }
     if (t.dataset.f === 'w') { const L = ldState(c.ctx, c.ei); if (L && (L.si === c.si || (L.si === 'left' && c.si >= L.from && !s.done))) { ldFromWeight(L, s.w, ldPlates()); ldRefreshPanel(c.ctx, c.ei); } }
   } else if (t.matches('[data-meta]')) {
     const c = ctxInfo(t); const w = draftOf(c.ctx); if (!w) return; w[t.dataset.meta] = t.value; touch(c.ctx);
