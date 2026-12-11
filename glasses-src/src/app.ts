@@ -18,7 +18,8 @@ export type State =
   | { s: 'done'; cal: number; p: number; meal: Meal; n: number }
   | { s: 'message'; title: string; body: string }
 
-const FOOD_URLS = ['../foods-usda.txt', 'https://rebuiltbuck.github.io/benchmark/foods-usda.txt']
+// ./ = inside the Even Hub package, ../ = next to Benchmark on GitHub Pages
+const FOOD_URLS = ['./foods-usda.txt', '../foods-usda.txt', 'https://rebuiltbuck.github.io/benchmark/foods-usda.txt']
 
 export const app = {
   bridge: null as EvenAppBridge | null,

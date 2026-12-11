@@ -1,0 +1,94 @@
+# Builds the glasses app and puts the new version on your Even Hub Beta channel,
+# so it updates in the glasses menu without anyone touching the Even Hub website.
+#
+# One-time setup (see glasses-src/README.md): sign in once with `evenhub login`
+# and save ~/.config/evenhub/credentials.yaml as the repo secret EVENHUB_CREDENTIALS.
+# Until that secret exists this workflow skips itself.
+
+name: Glasses app to Even Hub
+
+on:
+  push:
+    branches: [main]
+    paths: ['glasses-src/**', 'foods-usda.txt', '.github/workflows/even-hub.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: even-hub
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    env:
+      HAS_LOGIN: ${{ secrets.EVENHUB_CREDENTIALS != '' }}
+    defaults:
+      run:
+        working-directory: glasses-src
+    steps:
+      - name: Waiting for Even Hub login
+        if: env.HAS_LOGIN != 'true'
+        working-directory: .
+        run: echo "::notice::Add the EVENHUB_CREDENTIALS secret to upload the glasses app to Even Hub. Skipping for now."
+
+      - uses: actions/checkout@v4
+        if: env.HAS_LOGIN == 'true'
+
+      - uses: actions/setup-node@v4
+        if: env.HAS_LOGIN == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: glasses-src/package-lock.json
+
+      - name: Build and pack
+        if: env.HAS_LOGIN == 'true'
+        run: |
+          npm ci
+          npm run build
+          # the package carries its own copy of Benchmark's food list
+          cp ../foods-usda.txt dist/
+          # Even Hub never takes the same version twice: x.y from app.json, last number = run number
+          VERSION="$(node -p "require('./app.json').version.split('.').slice(0,2).join('.')").${GITHUB_RUN_NUMBER}"
+          node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('app.json','utf8'));j.version=process.argv[1];fs.writeFileSync('app.json',JSON.stringify(j,null,2)+'\n')" "$VERSION"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          npx evenhub pack app.json dist -o benchmark-food.ehpk
+
+      - name: Upload and put on Beta
+        if: env.HAS_LOGIN == 'true'
+        env:
+          EVENHUB_CREDENTIALS: ${{ secrets.EVENHUB_CREDENTIALS }}
+        run: |
+          set -euo pipefail
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/evenhub-config"
+          mkdir -p "$XDG_CONFIG_HOME/evenhub"
+          printf '%s\n' "$EVENHUB_CREDENTIALS" > "$XDG_CONFIG_HOME/evenhub/credentials.yaml"
+          chmod 600 "$XDG_CONFIG_HOME/evenhub/credentials.yaml"
+
+          if ! npx evenhub self-check; then
+            echo "::error::The Even Hub login has expired. Run 'evenhub login' again and update the EVENHUB_CREDENTIALS secret."
+            exit 1
+          fi
+
+          PKG="$(node -p "require('./app.json').package_id")"
+          NOTE="$(git log -1 --pretty=%s | cut -c1-480)"
+          if npx evenhub ls "$PKG" > /dev/null 2>&1; then
+            npx evenhub upload benchmark-food.ehpk -m "$NOTE"
+          else
+            npx evenhub create benchmark-food.ehpk --name "Benchmark Food" \
+              --tagline "Log meals by voice and send them to Benchmark" --icon icon.png
+          fi
+
+          # the new build can take a moment to be ready
+          ok=0
+          for i in 1 2 3 4 5 6; do
+            if npx evenhub promote "$VERSION" --to beta; then ok=1; break; fi
+            sleep 20
+          done
+          [ "$ok" = 1 ] || { echo "::error::Uploaded $VERSION but could not put it on Beta."; exit 1; }
+
+          # make sure the account owner can install the beta (skipped if already invited or active)
+          EMAIL="$(npx evenhub self-check --json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const f=o=>{if(!o||typeof o!=='object')return'';for(const [k,v] of Object.entries(o)){if(typeof v==='string'&&/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v))return v;const r=f(v);if(r)return r}return''};process.stdout.write(f(JSON.parse(s)))})")"
+          if [ -n "$EMAIL" ]; then npx evenhub testers add "$EMAIL" || true; fi
+
+          echo "::notice::Benchmark Food $VERSION is on your Even Hub Beta channel."

@@ -22,6 +22,19 @@ Speech to text uses Deepgram (streaming, `nova-3`). The key is pasted once on th
 | Review | Pick the highlighted line | Back to home |
 | Item | Pick the highlighted line | Back to the review |
 
+## Automatic updates to Even Hub
+
+`.github/workflows/even-hub.yml` (at the repo root) runs on every push that touches `glasses-src/`. It builds the app, packs it with its own copy of the food list, uploads it to Even Hub, puts it on the Beta channel and makes sure your account is a beta tester. The version is `0.1.<run number>`, so it always goes up.
+
+One-time login (needs a terminal with Node 20.17+, for example a GitHub Codespace on this repo):
+
+```bash
+npx -y @evenrealities/evenhub-cli login
+cat ~/.config/evenhub/credentials.yaml
+```
+
+Copy everything it prints into a repo secret named `EVENHUB_CREDENTIALS` (Settings → Secrets and variables → Actions). Don't run `evenhub logout` afterwards: that cancels the saved login. If uploads later fail with "login has expired", log in again and replace the secret.
+
 ## Develop
 
 ```bash
