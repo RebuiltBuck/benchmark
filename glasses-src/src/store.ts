@@ -15,7 +15,7 @@ async function set(key: string, val: string) {
   if (bridge) { try { await bridge.setLocalStorage(key, val) } catch { /* ignore */ } }
 }
 
-const K = { key: 'bmfood.dgkey', queue: 'bmfood.queue', today: 'bmfood.today', copied: 'bmfood.copied' }
+const K = { key: 'bmfood.dgkey', queue: 'bmfood.queue', today: 'bmfood.today', copied: 'bmfood.copied', sync: 'bmfood.synckey', sent: 'bmfood.sent' }
 
 export interface Today { day: string; cal: number; p: number; n: number }
 
@@ -24,12 +24,16 @@ export const store = {
   apiKey: '',
   today: { day: dayKey(Date.now()), cal: 0, p: 0, n: 0 } as Today,
   copiedAt: 0,
+  syncKey: '',
+  sentToday: { day: '', n: 0 },
 
   async load() {
     this.apiKey = (await get(K.key)).trim()
     try { const q = JSON.parse((await get(K.queue)) || '[]'); if (Array.isArray(q)) this.queue = q } catch { this.queue = [] }
     try { const t = JSON.parse((await get(K.today)) || 'null'); if (t && t.day) this.today = t } catch { /* keep default */ }
     this.copiedAt = Number(await get(K.copied)) || 0
+    this.syncKey = (await get(K.sync)).trim()
+    try { const t = JSON.parse((await get(K.sent)) || 'null'); if (t && t.day) this.sentToday = t } catch { /* keep default */ }
     this.rollDay()
   },
   rollDay() {
@@ -51,6 +55,15 @@ export const store = {
     await set(K.queue, JSON.stringify(this.queue))
   },
   async clear() { this.queue = []; await set(K.queue, '[]') },
+  async saveSyncKey(k: string) { this.syncKey = k.trim(); await set(K.sync, this.syncKey) },
+  async markSent(ids: string[]) {
+    const d = dayKey(Date.now())
+    if (this.sentToday.day !== d) this.sentToday = { day: d, n: 0 }
+    this.sentToday.n += ids.length
+    this.queue = this.queue.filter(e => !ids.includes(e.id))
+    await set(K.queue, JSON.stringify(this.queue))
+    await set(K.sent, JSON.stringify(this.sentToday))
+  },
   async markCopied() { this.copiedAt = Date.now(); await set(K.copied, String(this.copiedAt)) },
 }
 

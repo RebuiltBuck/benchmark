@@ -7,8 +7,21 @@
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
-    { "name": "g2-microphone", "desc": "Hear what you ate so it can be logged." },
-    { "name": "network", "desc": "Turn speech into text and load the food list.", "whitelist": ["wss://api.deepgram.com", "https://rebuiltbuck.github.io"] }
+    {
+      "name": "g2-microphone",
+      "desc": "Hear what you ate so it can be logged."
+    },
+    {
+      "name": "network",
+      "desc": "Turn speech into text, load the food list and send meals to Benchmark.",
+      "whitelist": [
+        "wss://api.deepgram.com",
+        "https://rebuiltbuck.github.io",
+        "https://benchmark-meals-sync.netlify.app"
+      ]
+    }
   ],
-  "supported_languages": ["en"]
+  "supported_languages": [
+    "en"
+  ]
 }

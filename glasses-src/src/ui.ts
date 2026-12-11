@@ -1,6 +1,7 @@
 // Phone screen (inside the Even app). Mirrors the glasses and holds setup + the Benchmark hand-off.
 import { app } from './app'
 import { store, payload } from './store'
+import { pushQueue, testKey, sync } from './sync'
 import { amountLabel, draftTotals, itemTotal, shortName, dayKey, type Entry } from './entries'
 import { MEAL_NAMES, type Meal } from './parse'
 
@@ -9,6 +10,8 @@ const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&a
 const n0 = (v: number) => Math.round(v).toLocaleString('en-US')
 
 let showKey = false
+let showSync = false
+let syncMsg = ''
 let copyFallback = ''
 let typed = ''
 
@@ -58,6 +61,18 @@ async function onClick(ev: Event) {
       await store.saveKey(v); showKey = !store.apiKey; render(); break
     }
     case 'close-fallback': copyFallback = ''; render(); break
+    case 'sync-edit': showSync = true; syncMsg = ''; render(); break
+    case 'sync-save': {
+      const v = (($('#synckey') as HTMLInputElement | null)?.value || '').trim()
+      if (!v) { await store.saveSyncKey(''); showSync = false; syncMsg = ''; render(); break }
+      syncMsg = 'Checking...'; render()
+      const r = await testKey(v)
+      if (r === 'badkey') { syncMsg = "That key doesn't match the mailbox. Check for typos."; render(); break }
+      await store.saveSyncKey(v); showSync = false
+      syncMsg = r === 'ok' ? '' : "Saved. The mailbox didn't answer just now, so it will try again later."
+      await pushQueue(); render(); break
+    }
+    case 'send-now': await pushQueue(); render(); toast(sync.status === 'ok' ? 'Sent to Benchmark' : sync.status === 'badkey' ? 'The sync key was refused' : "Couldn't reach the mailbox. It will try again."); break
   }
 }
 
@@ -94,10 +109,29 @@ function render() {
     </header>
     ${!store.apiKey || showKey ? setupCard() : ''}
     ${nowCard()}
+    ${syncCard()}
     ${queueCard()}
     ${store.apiKey && !showKey ? `<button class="link center" data-act="key-edit">Change speech key</button>` : ''}
   `
   if (keepTyped) { const t = $('#typed') as HTMLInputElement | null; if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length) } }
+}
+
+function syncCard() {
+  if (store.syncKey && !showSync) {
+    const t = store.sentToday, today = dayKey(Date.now())
+    const note = sync.status === 'badkey' ? '<p class="small warn">The mailbox refused the key. Tap Change key and paste it again.</p>'
+      : sync.status === 'offline' ? '<p class="small muted">Couldn\'t reach the mailbox just now. Meals wait here and send on their own later.</p>' : ''
+    return `<section class="card"><h2>Automatic sync <span class="on">On</span></h2>
+      <p class="muted">Logged meals go straight to Benchmark. They show up the next time you open it.${t.day === today && t.n ? ` Sent today: ${t.n}.` : ''}</p>${note}
+      <button class="link" data-act="sync-edit">Change key</button></section>`
+  }
+  return `<section class="card"><h2>Automatic sync</h2>
+    <p class="muted">Paste the sync key here and in Benchmark (Food, then From glasses) so meals move over by themselves.</p>
+    <label class="lbl" for="synckey">Sync key</label>
+    <input id="synckey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste sync key" value="${esc(store.syncKey)}">
+    ${syncMsg ? `<p class="small muted">${esc(syncMsg)}</p>` : ''}
+    <button class="btn red" data-act="sync-save" style="width:100%;margin-top:10px">Save sync key</button>
+  </section>`
 }
 
 function setupCard() {
@@ -148,7 +182,7 @@ function nowCard() {
       </section>`
     }
     case 'done':
-      return `<section class="card"><h2>Logged ${n0(st.cal)} cal</h2><p class="muted">${st.n} item${st.n === 1 ? '' : 's'} added to ${esc(MEAL_NAMES[st.meal].toLowerCase())}. They'll go into Benchmark when you copy them below.</p><button class="btn" data-act="home">Log another</button></section>`
+      return `<section class="card"><h2>Logged ${n0(st.cal)} cal</h2><p class="muted">${st.n} item${st.n === 1 ? '' : 's'} added to ${esc(MEAL_NAMES[st.meal].toLowerCase())}. ${st.sent === true ? 'Sent to Benchmark. They show up next time you open it.' : st.sent === null ? 'Sending to Benchmark...' : store.syncKey ? "Couldn't send yet. They'll go automatically later." : "They'll go into Benchmark when you copy them below."}</p><button class="btn" data-act="home">Log another</button></section>`
     case 'message':
       return `<section class="card"><h2>${esc(st.title)}</h2><p class="muted">${esc(st.body).replace(/\n/g, ' ')}</p><button class="btn" data-act="home">OK</button></section>`
   }
@@ -156,7 +190,7 @@ function nowCard() {
 
 function queueCard() {
   const q = store.queue
-  if (!q.length) return `<section class="card"><h2>Waiting for Benchmark</h2><p class="muted">Nothing yet. Meals you log on the glasses show up here until you move them into Benchmark.</p></section>`
+  if (!q.length) return store.syncKey ? '' : `<section class="card"><h2>Waiting for Benchmark</h2><p class="muted">Nothing yet. Meals you log on the glasses show up here until you move them into Benchmark.</p></section>`
   const groups = new Map<string, Entry[]>()
   for (const e of q) { const k = `${e.day}|${e.meal}`; if (!groups.has(k)) groups.set(k, []); groups.get(k)!.push(e) }
   const today = dayKey(Date.now())
@@ -170,7 +204,7 @@ function queueCard() {
         <ul class="q">${es.map(e => `<li><span>${esc(shortName(e.name, 36))} <span class="muted small">× ${e.qty}</span></span><span class="r">${n0((e.cal || 0) * e.qty)}<button class="x" data-act="q-del" data-id="${esc(e.id)}" aria-label="Remove">×</button></span></li>`).join('')}</ul></div>`
     }).join('')}
     <div class="total small muted">${n0(total)} cal in all</div>
-    <button class="btn red big" data-act="copy">Copy for Benchmark</button>
+    ${store.syncKey ? `<button class="btn red big" data-act="send-now">Send now</button><p class="small muted">Or copy them by hand:</p><button class="btn" data-act="copy">Copy for Benchmark</button>` : `<button class="btn red big" data-act="copy">Copy for Benchmark</button>`}
     <ol class="steps"><li>Tap <b>Copy for Benchmark</b>.</li><li>Open Benchmark, go to <b>Food</b>, tap <b>From glasses</b>.</li><li>Come back and tap <b>Clear list</b>.</li></ol>
     ${store.copiedAt ? `<p class="muted small">Last copied ${esc(new Date(store.copiedAt).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}. Benchmark skips anything it already has, so copying twice is safe.</p>` : ''}
     ${copyFallback ? `<div class="fallback"><p class="small">Copying was blocked here. Press and hold, choose Select All, then Copy:</p><textarea readonly rows="4">${esc(copyFallback)}</textarea><button class="link" data-act="close-fallback">Hide</button></div>` : ''}
@@ -220,6 +254,8 @@ function injectStyles() {
   ul.q li { display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-top:1px solid var(--line); }
   ul.q .r { display:flex; align-items:center; gap:2px; white-space:nowrap; }
   .steps { margin:8px 0 6px; padding-left:22px; color:var(--muted); font-size:15px; } .steps b { color:var(--text); }
+  .on { background:#1f3d22; color:#7be08a; font-size:12px; border-radius:999px; padding:2px 8px; }
+  .warn { color:#ff8a80; }
   .fallback { border:1px dashed #444; border-radius:12px; padding:10px; margin:10px 0; }
   #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%) translateY(20px); background:#fff; color:#000; padding:10px 16px; border-radius:12px; font-size:15px; opacity:0; transition:.2s; max-width:90vw; text-align:center; z-index:9; }
   #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }

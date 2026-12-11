@@ -2,6 +2,7 @@ import { type EvenAppBridge, waitForEvenAppBridge, OsEventTypeList } from '@even
 import { app } from './app'
 import { store, useBridge } from './store'
 import { mountUi } from './ui'
+import { pushQueue } from './sync'
 
 // A single tap has eventType 0, which protobuf leaves out: undefined inside an envelope means CLICK.
 function typeOf(env?: { eventType?: OsEventTypeList }): OsEventTypeList | null {
@@ -23,6 +24,8 @@ async function start() {
   await store.load()
   mountUi()
   app.loadFoods().catch(() => {})
+  pushQueue().then(() => app.emit())
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pushQueue().then(() => app.emit()) })
   app.render()
   // ?say=... runs a phrase as if it were spoken (testing without a mic)
   const say = new URLSearchParams(location.search).get('say')
@@ -38,7 +41,7 @@ async function start() {
     const sys = typeOf(event.sysEvent), txt = typeOf(event.textEvent), lst = typeOf(event.listEvent)
     const any = (t: OsEventTypeList) => sys === t || txt === t || lst === t
     if (any(OsEventTypeList.SYSTEM_EXIT_EVENT) || any(OsEventTypeList.ABNORMAL_EXIT_EVENT)) { app.cancelListening(); return }
-    if (any(OsEventTypeList.FOREGROUND_ENTER_EVENT)) { app.render(); return }
+    if (any(OsEventTypeList.FOREGROUND_ENTER_EVENT)) { app.render(); pushQueue().then(() => app.emit()); return }
     if (any(OsEventTypeList.DOUBLE_CLICK_EVENT)) { app.onDoubleTap(); return }
     if (any(OsEventTypeList.CLICK_EVENT)) {
       const now = Date.now(); if (now - lastTap < 250) return; lastTap = now // one tap can arrive in two envelopes

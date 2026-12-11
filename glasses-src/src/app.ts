@@ -7,6 +7,7 @@ import {
 import { MEAL_NAMES, type Meal } from './parse'
 import { startStt, type SttClient } from './stt'
 import { store } from './store'
+import { pushQueue } from './sync'
 import * as G from './glasses'
 
 export type State =
@@ -15,7 +16,7 @@ export type State =
   | { s: 'thinking'; heard: string }
   | { s: 'review'; draft: Draft }
   | { s: 'item'; draft: Draft; index: number }
-  | { s: 'done'; cal: number; p: number; meal: Meal; n: number }
+  | { s: 'done'; cal: number; p: number; meal: Meal; n: number; sent: boolean | null }
   | { s: 'message'; title: string; body: string }
 
 // ./ = inside the Even Hub package, ../ = next to Benchmark on GitHub Pages
@@ -71,7 +72,8 @@ export const app = {
         const t = store.today, n = store.queue.length
         const lines = ['BENCHMARK  -  FOOD LOG', '', `Tap to log ${MEAL_NAMES[mealGuess()].toLowerCase()}`, '']
         if (t.n) lines.push(`Today: ${Math.round(t.cal).toLocaleString('en-US')} cal  -  ${Math.round(t.p)} g protein`)
-        lines.push(n ? `${n} item${n === 1 ? '' : 's'} waiting for Benchmark` : 'Nothing waiting for Benchmark')
+        if (n) lines.push(`${n} item${n === 1 ? '' : 's'} waiting for Benchmark`)
+        else lines.push(store.syncKey ? 'Sends to Benchmark automatically' : 'Nothing waiting for Benchmark')
         lines.push('', 'Double-tap to close')
         G.show(b, { kind: 'text', body: lines.join('\n') })
         break
@@ -85,7 +87,13 @@ export const app = {
       case 'review': G.show(b, { kind: 'list', head: this.reviewHead(st.draft), items: this.reviewItems(st.draft) }); break
       case 'item': G.show(b, { kind: 'list', head: this.itemHead(st.draft.items[st.index]), items: this.itemOptions(st.draft.items[st.index]) }); break
       case 'done':
-        G.show(b, { kind: 'text', body: `Logged ${Math.round(st.cal).toLocaleString('en-US')} cal to ${MEAL_NAMES[st.meal]}\n${Math.round(st.p)} g protein  -  ${st.n} item${st.n === 1 ? '' : 's'}\n\nWhen you're ready, open this app on your phone\nand tap Copy for Benchmark.` })
+        {
+          const tail = st.sent === true ? 'Sent to Benchmark. It shows up next\ntime you open Benchmark.'
+            : st.sent === null ? 'Sending to Benchmark...'
+            : store.syncKey ? "Couldn't reach Benchmark's mailbox.\nIt will try again next time."
+            : "When you're ready, open this app on your phone\nand tap Copy for Benchmark."
+          G.show(b, { kind: 'text', body: `Logged ${Math.round(st.cal).toLocaleString('en-US')} cal to ${MEAL_NAMES[st.meal]}\n${Math.round(st.p)} g protein  -  ${st.n} item${st.n === 1 ? '' : 's'}\n\n${tail}` })
+        }
         this.timers.back = window.setTimeout(() => { if (this.state.s === 'done') this.set({ s: 'home' }) }, 4000)
         break
       case 'message':
@@ -216,7 +224,14 @@ export const app = {
     if (!entries.length) return
     await store.add(entries)
     const t = draftTotals(st.draft)
-    this.set({ s: 'done', cal: t.cal, p: t.p, meal: st.draft.meal, n: entries.length })
+    const auto = !!store.syncKey
+    this.set({ s: 'done', cal: t.cal, p: t.p, meal: st.draft.meal, n: entries.length, sent: auto ? null : false })
+    if (auto) {
+      const ok = await pushQueue()
+      const cur = this.state
+      if (cur.s === 'done') this.set({ ...cur, sent: ok })
+      else this.emit()
+    }
   },
 
   setMeal(m: Meal) {
