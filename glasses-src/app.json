@@ -1,0 +1,14 @@
+{
+  "package_id": "com.rebuiltbuck.benchmarkfood",
+  "edition": "202601",
+  "name": "Benchmark Food",
+  "version": "0.1.0",
+  "min_app_version": "2.2.10",
+  "min_sdk_version": "0.0.16",
+  "entrypoint": "index.html",
+  "permissions": [
+    { "name": "g2-microphone", "desc": "Hear what you ate so it can be logged." },
+    { "name": "network", "desc": "Turn speech into text and load the food list.", "whitelist": ["wss://api.deepgram.com", "https://rebuiltbuck.github.io"] }
+  ],
+  "supported_languages": ["en"]
+}

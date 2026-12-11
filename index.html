@@ -1688,7 +1688,7 @@ function viewMore() {
     ${demoN ? `<button class="row" data-act="demo-clear"><div class="row-l">Remove demo data<div class="small muted">${demoN} demo workouts</div></div>${ic('right', 'chev')}</button>` : `<button class="row" data-act="demo-load"><div class="row-l">Load demo data<div class="small muted">Sample workouts to explore</div></div>${ic('right', 'chev')}</button>`}
     <button class="row" data-act="erase"><div class="row-l" style="color:var(--bad)">Erase all data</div></button>
   </div>
-  <p class="muted small foot">Your data stays on this phone. Back up now and then.<br>Version 44</p>`;
+  <p class="muted small foot">Your data stays on this phone. Back up now and then.<br>Version 45</p>`;
 }
 
 // =====================================================================
@@ -3087,13 +3087,13 @@ function viewFood() {
   CHARTS.set('food7', { kind: 'bar', pts, goal: calG || 0, every: 1, lastLabel: 'Today', padL: 42, aria: 'Calories per day', fmtY: v => v >= 1000 ? fmtNum(v / 1000, 1) + 'k' : fmtNum(v, 0) });
   h += `<div class="card"><div class="card-head"><h2 class="h3">Calories, last 7 days</h2><span class="muted small">${n ? `Average ${fmtBig(sum / n)} on days you logged` : ''}</span></div><div class="chart" data-chart="food7"></div></div>`;
   }
-  h += `<div class="btn-row"><button class="btn ghost" data-act="food-lib">My foods (${S.foods.length})</button><button class="btn ghost" data-act="food-copy">Copy the day before</button></div>`;
+  h += `<div class="btn-row"><button class="btn ghost" data-act="food-lib">My foods (${S.foods.length})</button><button class="btn ghost" data-act="food-copy">Copy the day before</button><button class="btn ghost" data-act="food-glasses">From glasses</button></div>`;
   return h;
 }
 function openFoodAdd(meal) {
   UI.fadd = { meal: meal || mealGuess(), day: UI.foodDay || dayKey(Date.now()), q: '', recent: [] };
   openSheet('foodadd', { title: `Add to ${mealName(UI.fadd.meal).toLowerCase()}`, left: closeBtn('foodadd', 'Cancel'), onClose: () => { UI.fadd = null; },
-    body: `<div class="pick-top"><div class="search">${ic('search')}<input class="txt" id="food-search" type="search" placeholder="Search foods" autocomplete="off" aria-label="Search foods"></div><div class="scan-grid"><button class="btn primary" data-act="food-scan" ${window.claude ? '' : 'style="grid-column:1/-1"'}>${ic('barcode')} Scan barcode</button>${window.claude ? `<button class="btn soft" data-act="food-label">${ic('camera')} Snap a label</button>` : ''}<button class="btn ghost" data-act="food-new">Type a label</button><button class="btn ghost" data-act="food-recipe">${ic('plus')} Create recipe</button><button class="btn soft" data-act="food-order" style="grid-column:1/-1">Build a restaurant order</button></div></div><div class="pick-list" id="food-list"></div>` });
+    body: `<div class="pick-top"><div class="search">${ic('search')}<input class="txt" id="food-search" type="search" placeholder="Search foods" autocomplete="off" aria-label="Search foods"></div><div class="scan-grid"><button class="btn primary" data-act="food-scan" ${window.claude ? '' : 'style="grid-column:1/-1"'}>${ic('barcode')} Scan barcode</button>${window.claude ? `<button class="btn soft" data-act="food-label">${ic('camera')} Snap a label</button>` : ''}<button class="btn ghost" data-act="food-new">Type a label</button><button class="btn ghost" data-act="food-recipe">${ic('plus')} Create recipe</button><button class="btn soft" data-act="food-order" style="grid-column:1/-1">Build a restaurant order</button><button class="btn ghost" data-act="food-glasses" style="grid-column:1/-1">From glasses</button></div></div><div class="pick-list" id="food-list"></div>` });
   renderFoodList();
 }
 function recentFoods() {
@@ -3826,6 +3826,56 @@ function undoToast(msg, undo) {
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show', 'has-action'), 5000);
 }
 
+// ---------- From glasses ----------
+// Meals logged by voice on the Even G2 (Benchmark Glasses app) are copied there as one line:
+// BENCHMARK-GLASSES-V1:{"v":1,"entries":[{id, day, meal, name, serv, qty, cal, p, c, f, ...}]}
+const GLASSES_TAG = 'BENCHMARK-GLASSES-V1:';
+function parseGlasses(text) {
+  const i = (text || '').indexOf(GLASSES_TAG); if (i < 0) return null;
+  try { const d = JSON.parse(text.slice(i + GLASSES_TAG.length).trim()); return d && Array.isArray(d.entries) ? d.entries : null; } catch (e) { return null; }
+}
+function importGlasses(list) {
+  let added = 0, skipped = 0; const ids = [], days = new Set();
+  for (const g of list) {
+    if (!g || typeof g.id !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(g.day || '')) continue;
+    const meal = MEALS.some(m => m[0] === g.meal) ? g.meal : mealGuess();
+    if (!S.meals[g.day]) S.meals[g.day] = { day: g.day, entries: [] };
+    const m = S.meals[g.day];
+    if (m.entries.some(e => e.id === g.id)) { skipped++; continue; } // already brought in
+    const e = { id: g.id, meal, name: String(g.name || 'Food').slice(0, 120), serv: String(g.serv || '1 serving').slice(0, 80), qty: Number(g.qty) > 0 ? Number(g.qty) : 1 };
+    for (const n of NUTR) { const v = Number(g[n.k]); if (g[n.k] != null && isFinite(v)) e[n.k] = v; }
+    m.entries.push(e); ids.push([g.day, g.id]); days.add(g.day); added++;
+  }
+  for (const d of days) commitDay(d);
+  return { added, skipped, ids, days: [...days].sort() };
+}
+function finishGlassesImport(list) {
+  const r = importGlasses(list);
+  if (!r.added) { toast(r.skipped ? 'Those meals are already in Benchmark' : 'Nothing to add from the glasses'); return; }
+  closeSheet('foodadd');
+  UI.tab = 'food'; UI.foodDay = r.days[r.days.length - 1];
+  renderAll();
+  undoToast(`Added ${r.added} item${r.added === 1 ? '' : 's'} from your glasses`, () => {
+    for (const [d, id] of r.ids) { const m = S.meals[d]; if (m) m.entries = m.entries.filter(e => e.id !== id); }
+    for (const d of r.days) commitDay(d); renderView();
+  });
+}
+async function fromGlasses() {
+  let text = '';
+  try { if (navigator.clipboard && navigator.clipboard.readText) text = await navigator.clipboard.readText(); } catch (e) {}
+  const list = parseGlasses(text);
+  if (list) return finishGlassesImport(list);
+  // Clipboard blocked or empty: let them paste it by hand
+  const d = openDialog(`<div class="dlg-title">From glasses</div><p class="muted small">In the Benchmark Glasses app on your phone, tap <b>Copy for Benchmark</b>. Then press and hold below and choose Paste.</p><textarea class="txt copybox" id="gl-paste" placeholder="Paste here" rows="4"></textarea><div class="foot-row"><button class="btn ghost" data-x="0">Cancel</button><button class="btn primary" data-x="1">Add meals</button></div>`);
+  d.el.addEventListener('click', e => {
+    const b = e.target.closest('[data-x]'); if (!b) return;
+    if (b.dataset.x === '0') return d.close();
+    const got = parseGlasses($('#gl-paste', d.el).value);
+    if (!got) { toast('That doesn’t look like meals from the glasses'); return; }
+    d.close(); finishGlassesImport(got);
+  });
+}
+
 // ---------- search ----------
 function openSearch() {
   UI.sres = { foods: [] };
@@ -4248,6 +4298,7 @@ const ACT = {
   'food-lib-new': () => openFoodForm({ mode: 'lib', base: {}, fresh: true }),
   'food-lib-edit': el => { const f = S.foods.find(x => x.id === el.dataset.id); if (f) { if (f.recipe) openRecipe(f); else openFoodForm({ mode: 'lib', base: f }); } },
   'food-copy': () => copyPrevDay(),
+  'food-glasses': () => fromGlasses(),
   'import': () => $('#import-file').click(),
   'demo-load': () => loadDemo(),
   'demo-clear': () => clearDemo(),

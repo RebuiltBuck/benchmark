@@ -1,0 +1,62 @@
+// Saved data. Inside the Even app it uses the bridge's storage (kept by the app);
+// in a plain browser (preview) it falls back to localStorage.
+import type { EvenAppBridge } from '@evenrealities/even_hub_sdk'
+import { type Entry, dayKey } from './entries'
+
+let bridge: EvenAppBridge | null = null
+export function useBridge(b: EvenAppBridge | null) { bridge = b }
+
+async function get(key: string): Promise<string> {
+  if (bridge) { try { const v = await bridge.getLocalStorage(key); if (v) return v } catch { /* fall back */ } }
+  try { return localStorage.getItem(key) || '' } catch { return '' }
+}
+async function set(key: string, val: string) {
+  try { localStorage.setItem(key, val) } catch { /* ignore */ }
+  if (bridge) { try { await bridge.setLocalStorage(key, val) } catch { /* ignore */ } }
+}
+
+const K = { key: 'bmfood.dgkey', queue: 'bmfood.queue', today: 'bmfood.today', copied: 'bmfood.copied' }
+
+export interface Today { day: string; cal: number; p: number; n: number }
+
+export const store = {
+  queue: [] as Entry[],
+  apiKey: '',
+  today: { day: dayKey(Date.now()), cal: 0, p: 0, n: 0 } as Today,
+  copiedAt: 0,
+
+  async load() {
+    this.apiKey = (await get(K.key)).trim()
+    try { const q = JSON.parse((await get(K.queue)) || '[]'); if (Array.isArray(q)) this.queue = q } catch { this.queue = [] }
+    try { const t = JSON.parse((await get(K.today)) || 'null'); if (t && t.day) this.today = t } catch { /* keep default */ }
+    this.copiedAt = Number(await get(K.copied)) || 0
+    this.rollDay()
+  },
+  rollDay() {
+    const d = dayKey(Date.now())
+    if (this.today.day !== d) this.today = { day: d, cal: 0, p: 0, n: 0 }
+  },
+  async saveKey(k: string) { this.apiKey = k.trim(); await set(K.key, this.apiKey) },
+  async add(entries: Entry[]) {
+    this.queue.push(...entries)
+    this.rollDay()
+    for (const e of entries) if (e.day === this.today.day) {
+      this.today.cal += (e.cal || 0) * e.qty; this.today.p += (e.p || 0) * e.qty; this.today.n++
+    }
+    await set(K.queue, JSON.stringify(this.queue))
+    await set(K.today, JSON.stringify(this.today))
+  },
+  async remove(id: string) {
+    this.queue = this.queue.filter(e => e.id !== id)
+    await set(K.queue, JSON.stringify(this.queue))
+  },
+  async clear() { this.queue = []; await set(K.queue, '[]') },
+  async markCopied() { this.copiedAt = Date.now(); await set(K.copied, String(this.copiedAt)) },
+}
+
+// What Benchmark's "From glasses" button reads from the clipboard.
+export const PAYLOAD_TAG = 'BENCHMARK-GLASSES-V1:'
+export function payload(entries: Entry[]): string {
+  const slim = entries.map(({ via, at, ...e }) => ({ ...e, at, via }))
+  return PAYLOAD_TAG + JSON.stringify({ v: 1, made: Date.now(), entries: slim })
+}
