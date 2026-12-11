@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>AirPods Voice Test</title>
+    <style>:root{--bg:#0b0f0c;--card:#141a16;--line:#26302a;--text:#e7efe9;--muted:#8fa396;--green:#5cf28a;--red:#ff6b6b;--amber:#ffc857}*{box-sizing:border-box}body{padding:20px 16px calc(28px + env(safe-area-inset-bottom));background:var(--bg);color:var(--text);margin:0;font:16px/1.45 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif}h1{letter-spacing:-.01em;margin:0 0 4px;font-size:22px}.sub{color:var(--muted);margin:0 0 16px;font-size:14px}.pill{border:1px solid var(--line);color:var(--muted);border-radius:999px;align-items:center;gap:6px;margin:0 6px 6px 0;padding:4px 10px;font-size:13px;display:inline-flex}.pill b{color:var(--text);font-weight:600}.dot{background:var(--muted);border-radius:50%;width:8px;height:8px}.dot.ok{background:var(--green)}.dot.bad{background:var(--red)}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;margin:14px 0;padding:14px}.card h2{color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:0 0 10px;font-size:15px;font-weight:600}ol{margin:0;padding-left:20px}ol li{margin:6px 0}button{color:#04130a;background:var(--green);border:0;border-radius:12px;width:100%;margin:8px 0;padding:14px;font:600 16px/1.2 inherit;display:block}button.secondary{color:var(--text);border:1px solid var(--line);background:0 0}button:active{transform:scale(.98)}button:disabled{opacity:.5}#log{white-space:pre-wrap;word-break:break-word;max-height:320px;margin:0;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-y:auto}.ok{color:var(--green)}.bad{color:var(--red)}.info{color:var(--muted)}.warn{color:var(--amber)}</style>
+    <script type="module" crossorigin src="./assets/index-DH-D1qO3.js"></script>
+  </head>
+  <body>
+    <h1>AirPods Voice Test</h1>
+    <p class="sub">Checks whether a G2 app can talk to you through the phone's audio (your AirPods).</p>
+
+    <div id="pills">
+      <span class="pill"><span class="dot" id="dot-bridge"></span>Glasses <b id="st-bridge">connecting…</b></span>
+      <span class="pill"><span class="dot" id="dot-tts"></span>Speech <b id="st-tts">checking…</b></span>
+      <span class="pill"><span class="dot" id="dot-audio"></span>Web audio <b id="st-audio">checking…</b></span>
+    </div>
+
+    <div class="card">
+      <h2>Do these in order</h2>
+      <ol>
+        <li>Put your AirPods in and make sure they're connected to the phone.</li>
+        <li><b>Tap the glasses (or R1 ring) once</b> before touching anything here. Did you hear a voice?</li>
+        <li>Tap <b>Speak (phone tap)</b> below.</li>
+        <li><b>Tap the glasses again.</b> Voice this time?</li>
+        <li><b>Swipe</b> on the glasses or ring. Hear a beep?</li>
+        <li>Tap <b>Speak in 10 s</b>, then lock the phone right away.</li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <h2>Phone controls</h2>
+      <button id="btn-speak">Speak (phone tap)</button>
+      <button id="btn-beep" class="secondary">Beep (phone tap)</button>
+      <button id="btn-delay" class="secondary">Speak in 10 s (then lock phone)</button>
+    </div>
+
+    <div class="card">
+      <h2>Log</h2>
+      <pre id="log"></pre>
+      <button id="btn-copy" class="secondary">Copy log</button>
+    </div>
+
+  </body>
+</html>
