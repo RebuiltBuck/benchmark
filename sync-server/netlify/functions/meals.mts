@@ -2,6 +2,7 @@
 // POST /api/meals        { entries: [...] }   glasses drop off meals
 // GET  /api/meals                             Benchmark picks them up
 // POST /api/meals/ack    { ids: [...] }       Benchmark says it has them; they're deleted
+// GET/POST /api/active   { active: {...}|null }  workout in progress, for the glasses gym mode
 // Every request needs  Authorization: Bearer <SYNC_KEY>.
 import { getStore } from "@netlify/blobs"
 import type { Config, Context } from "@netlify/functions"
@@ -39,6 +40,23 @@ export default async (req: Request, context: Context) => {
   const auth = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim()
   if (!key || !sameKey(auth, key)) return json({ error: "wrong key" }, 401)
 
+  // Active workout: Benchmark posts the workout in progress, the glasses read it (gym mode).
+  if (new URL(req.url).pathname.endsWith("/active")) {
+    const gym = getStore({ name: "gym", consistency: "strong" })
+    if (req.method === "GET") return json({ active: (await gym.get("active", { type: "json" })) || null })
+    if (req.method === "POST") {
+      let body: any
+      try { body = await req.json() } catch { return json({ error: "bad json" }, 400) }
+      const a = body?.active
+      if (a == null) { await gym.delete("active"); return json({ ok: true }) }
+      const s = JSON.stringify(a)
+      if (s.length > 20000) return json({ error: "too big" }, 413)
+      await gym.setJSON("active", { ...a, updatedAt: Date.now() })
+      return json({ ok: true })
+    }
+    return json({ error: "not allowed" }, 405)
+  }
+
   const store = getStore({ name: "meals", consistency: "strong" })
   const ack = new URL(req.url).pathname.endsWith("/ack")
 
@@ -67,4 +85,4 @@ export default async (req: Request, context: Context) => {
   return json({ error: "not allowed" }, 405)
 }
 
-export const config: Config = { path: ["/api/meals", "/api/meals/ack"] }
+export const config: Config = { path: ["/api/meals", "/api/meals/ack", "/api/active"] }
