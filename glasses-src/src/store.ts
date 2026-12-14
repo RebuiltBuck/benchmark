@@ -2,6 +2,7 @@
 // in a plain browser (preview) it falls back to localStorage.
 import type { EvenAppBridge } from '@evenrealities/even_hub_sdk'
 import { type Entry, dayKey } from './entries'
+import type { MyFood } from './foods'
 
 let bridge: EvenAppBridge | null = null
 export function useBridge(b: EvenAppBridge | null) { bridge = b }
@@ -19,7 +20,7 @@ async function set(key: string, val: string) {
 // It's public in this repo on purpose; it must match SYNC_KEY on Netlify and BUILTIN_GLASSES_KEY in index.html.
 export const BUILTIN_SYNC_KEY = 'bm-g2-7Qx4Lr9KcVt2NwZp8HsJ3mYdF6aE'
 
-const K = { key: 'bmfood.dgkey', queue: 'bmfood.queue', today: 'bmfood.today', copied: 'bmfood.copied', sync: 'bmfood.synckey', sent: 'bmfood.sent' }
+const K = { key: 'bmfood.dgkey', queue: 'bmfood.queue', today: 'bmfood.today', copied: 'bmfood.copied', sync: 'bmfood.synckey', sent: 'bmfood.sent', myfoods: 'bmfood.myfoods' }
 
 export interface Today { day: string; cal: number; p: number; n: number }
 
@@ -30,8 +31,10 @@ export const store = {
   copiedAt: 0,
   syncKey: '',
   sentToday: { day: '', n: 0 },
+  myFoods: [] as MyFood[], // Benchmark's My foods, last synced
 
   async load() {
+    try { const m = JSON.parse((await get(K.myfoods)) || '[]'); if (Array.isArray(m)) this.myFoods = m } catch { this.myFoods = [] }
     this.apiKey = (await get(K.key)).trim()
     try { const q = JSON.parse((await get(K.queue)) || '[]'); if (Array.isArray(q)) this.queue = q } catch { this.queue = [] }
     try { const t = JSON.parse((await get(K.today)) || 'null'); if (t && t.day) this.today = t } catch { /* keep default */ }
@@ -69,6 +72,7 @@ export const store = {
     await set(K.queue, JSON.stringify(this.queue))
     await set(K.sent, JSON.stringify(this.sentToday))
   },
+  async saveMyFoods(list: MyFood[]) { this.myFoods = list; await set(K.myfoods, JSON.stringify(list)) },
   async markCopied() { this.copiedAt = Date.now(); await set(K.copied, String(this.copiedAt)) },
 }
 

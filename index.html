@@ -1266,7 +1266,7 @@ async function performWrite(key) {
     await Cloud.db.doc(Cloud.base + '/' + key).set({ v: v === undefined ? null : clone(v), at: S[key + 'At'] || Date.now() });
   }
 }
-function commit(...keys) { for (const k of keys) { S[k + 'At'] = Date.now(); queue(k, k === 'active' ? 1500 : 600); if (k === 'active') pushActiveToGlasses(); } }
+function commit(...keys) { for (const k of keys) { S[k + 'At'] = Date.now(); queue(k, k === 'active' ? 1500 : 600); if (k === 'active') pushActiveToGlasses(); if (k === 'foods') pushFoodsToGlasses(); } }
 function commitDay(day) { if (!S.meals[day]) S.meals[day] = { day, entries: [] }; S.meals[day].at = Date.now(); queue('f:' + day, 600); }
 function commitWorkout(id) { WV++; if (S.workouts[id]) S.workouts[id].at = Date.now(); queue('w:' + id, 300); }
 
@@ -3899,10 +3899,28 @@ function pushActiveToGlasses() {
     fetch(GLASSES_SYNC_URL.replace('/meals', '/active'), { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => { activeLast = ''; });
   }, 400);
 }
+// My foods: the saved and scanned foods go to the mailbox so the glasses can find them.
+let foodsT = 0, foodsLast = '';
+function pushFoodsToGlasses() {
+  let key; try { key = glassesKey(); } catch (e) { return; }
+  if (!key) return;
+  clearTimeout(foodsT);
+  foodsT = setTimeout(() => {
+    const foods = S.foods.slice(0, 500).map(f => {
+      const o = { name: f.name, serv: f.serv || '1 serving' };
+      for (const k of ['cal', 'p', 'c', 'f', 'sug', 'fib', 'na', 'satf', 'chol']) if (f[k] != null) o[k] = f[k];
+      return o;
+    });
+    const body = JSON.stringify({ foods });
+    if (body === foodsLast) return; foodsLast = body;
+    fetch(GLASSES_SYNC_URL.replace('/meals', '/foods'), { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body }).catch(() => { foodsLast = ''; });
+  }, 1500);
+}
 let glassesBusy = null;
 function syncGlasses(manual) {
   const key = glassesKey(); if (!key) return Promise.resolve('off');
   if (glassesBusy) return glassesBusy;
+  pushFoodsToGlasses();
   glassesBusy = (async () => {
     try {
       const r = await fetch(GLASSES_SYNC_URL, { headers: { Authorization: 'Bearer ' + key }, cache: 'no-store' });

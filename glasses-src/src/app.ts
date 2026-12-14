@@ -218,7 +218,7 @@ export const app = {
     try { rows = await this.loadFoods() } catch {
       this.set({ s: 'message', title: "Couldn't load the food list", body: 'Check the phone has internet, then try again.' }); return
     }
-    const draft = buildDraft(rows, heard)
+    const draft = buildDraft(rows, heard, new Date(), store.myFoods)
     if (!draft.items.length) { this.set({ s: 'message', title: "Didn't find any food in that", body: `Heard: "${G.fit(heard, 120)}"` }); return }
     this.set({ s: 'review', draft })
   },

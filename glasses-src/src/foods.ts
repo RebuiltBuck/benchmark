@@ -7,7 +7,7 @@ export const NUTR_KEYS = ['cal', 'p', 'c', 'f', 'sug', 'fib', 'na', 'satf', 'cho
 export type NutrKey = (typeof NUTR_KEYS)[number]
 export type Facts = Partial<Record<NutrKey, number>>
 
-export interface Portion { label: string; g: number }
+export interface Portion { label: string; g: number; exact?: boolean } // exact: show the label as is, no "(g g)" added
 export interface FoodRow {
   i: number; name: string; g: string; v: string[]; ps: string; com: string; full: string
   words: string[]; first: string
@@ -134,6 +134,40 @@ export function findFoods(rows: FoodRow[], q: string, max = 8): Food[] {
     words = words.length > 2 ? words.slice(0, -1) : words.slice(1)
   }
   return []
+}
+
+// ---------------------------------------------------------------------------
+// My foods: the saved and scanned foods from Benchmark (synced through the mailbox).
+// Their facts are per serving, so the serving is the one portion.
+
+export interface MyFood { name: string; serv: string; facts: Facts }
+
+export function toMyFood(f: any): MyFood | null {
+  if (!f || typeof f.name !== 'string' || !f.name.trim()) return null
+  const facts: Facts = {}
+  for (const k of NUTR_KEYS) { const v = Number(f[k]); if (f[k] != null && Number.isFinite(v)) facts[k] = v }
+  return { name: f.name.trim(), serv: String(f.serv || '1 serving'), facts }
+}
+
+export function myFoodAsFood(m: MyFood, i: number): Food {
+  const gm = m.serv.match(/(\d+(?:\.\d+)?)\s*g\b/) // "2 tbsp (30 g)" -> 30; no grams -> 100, which keeps the facts as they are
+  const g = gm ? parseFloat(gm[1]) : 100
+  const per100: Facts = {}
+  for (const k of NUTR_KEYS) { const v = m.facts[k]; if (v != null) per100[k] = (v * 100) / g }
+  const portion: Portion = { label: m.serv, g, exact: true }
+  return { id: 'm-' + i, name: m.name, per100, portions: [portion], def: portion, common: false }
+}
+
+export function searchMyFoods(list: MyFood[], q: string, max = 8): Food[] {
+  const qw = usdaWords(q).map(sing).filter(w => !['a', 'an', 'the', 'of', 'some', 'and', 'with'].includes(w))
+  if (!qw.length) return []
+  const hits: [number, number][] = []
+  list.forEach((m, i) => {
+    const nw = usdaWords(m.name).map(sing)
+    if (qw.every(w => nw.includes(w))) hits.push([nw.length - qw.length, i]) // fewest extra words first
+  })
+  hits.sort((a, b) => a[0] - b[0])
+  return hits.slice(0, max).map(([, i]) => myFoodAsFood(list[i], i))
 }
 
 // ---------------------------------------------------------------------------

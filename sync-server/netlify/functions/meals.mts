@@ -3,6 +3,7 @@
 // GET  /api/meals                             Benchmark picks them up
 // POST /api/meals/ack    { ids: [...] }       Benchmark says it has them; they're deleted
 // GET/POST /api/active   { active: {...}|null }  workout in progress, for the glasses gym mode
+// GET/POST /api/foods    { foods: [...] }     Benchmark's My foods list, read by the glasses
 // Every request needs  Authorization: Bearer <SYNC_KEY>.
 import { getStore } from "@netlify/blobs"
 import type { Config, Context } from "@netlify/functions"
@@ -34,6 +35,14 @@ function clean(e: any) {
   return out
 }
 
+const FOOD_KEYS = ["cal", "p", "c", "f", "sug", "fib", "na", "satf", "chol"]
+function cleanFood(f: any) {
+  if (!f || typeof f.name !== "string" || !f.name.trim()) return null
+  const out: Record<string, unknown> = { name: f.name.trim().slice(0, 120), serv: String(f.serv || "1 serving").slice(0, 80) }
+  for (const k of FOOD_KEYS) { const v = Number(f[k]); if (f[k] != null && Number.isFinite(v)) out[k] = v }
+  return out
+}
+
 export default async (req: Request, context: Context) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS })
   const key = Netlify.env.get("SYNC_KEY") || ""
@@ -53,6 +62,20 @@ export default async (req: Request, context: Context) => {
       if (s.length > 20000) return json({ error: "too big" }, 413)
       await gym.setJSON("active", { ...a, updatedAt: Date.now() })
       return json({ ok: true })
+    }
+    return json({ error: "not allowed" }, 405)
+  }
+
+  // My foods: Benchmark posts its saved and scanned foods so the glasses can find them.
+  if (new URL(req.url).pathname.endsWith("/foods")) {
+    const foodStore = getStore({ name: "meals", consistency: "strong" })
+    if (req.method === "GET") return json({ foods: (await foodStore.get("userfoods", { type: "json" })) || [] })
+    if (req.method === "POST") {
+      let body: any
+      try { body = await req.json() } catch { return json({ error: "bad json" }, 400) }
+      const foods = (Array.isArray(body?.foods) ? body.foods : []).slice(0, 500).map(cleanFood).filter(Boolean)
+      await foodStore.setJSON("userfoods", foods)
+      return json({ saved: foods.length })
     }
     return json({ error: "not allowed" }, 405)
   }
@@ -85,4 +108,4 @@ export default async (req: Request, context: Context) => {
   return json({ error: "not allowed" }, 405)
 }
 
-export const config: Config = { path: ["/api/meals", "/api/meals/ack", "/api/active"] }
+export const config: Config = { path: ["/api/meals", "/api/meals/ack", "/api/active", "/api/foods"] }

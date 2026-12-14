@@ -2,7 +2,7 @@
 // Entry shape matches Benchmark's S.meals[day].entries items:
 // { id, meal, name, serv, qty, cal, p, c, f, sug, fib, na, satf, chol } — facts are per serving, qty multiplies.
 
-import { type Food, type FoodRow, type Facts, NUTR_KEYS, bestFoods, prepRows, usdaWords } from './foods'
+import { type Food, type FoodRow, type Facts, type MyFood, NUTR_KEYS, bestFoods, prepRows, searchMyFoods, usdaWords } from './foods'
 import { type Meal, type Piece, splitPieces } from './parse'
 export type { Meal }
 
@@ -83,7 +83,7 @@ function portionFor(food: Food, piece: Piece): { serv: string; servG: number; qt
     if (unit === 'scoop') return { serv: servLabel('1 scoop', 30), servG: 30, qty, approx: true }
     // unknown unit for this food: fall through to the usual serving and flag it
     const d = food.def
-    return { serv: servLabel(d.label, d.g), servG: d.g, qty, approx: true }
+    return { serv: d.exact ? d.label : servLabel(d.label, d.g), servG: d.g, qty, approx: true }
   }
   if (size) {
     const hit = ps.find(p => new RegExp(`\\b${size}\\b`, 'i').test(p.label))
@@ -104,7 +104,7 @@ function portionFor(food: Food, piece: Piece): { serv: string; servG: number; qt
   }
   if (amt > 1 && /^\d+ scoops?\b/.test(d.label)) { const per = d.g / amt; return { serv: servLabel('1 scoop', per), servG: per, qty: piece.qtySaid ? qty : 1, approx: false } }
   if (!piece.qtySaid) qty = 1
-  return { serv: servLabel(d.label, d.g), servG: d.g, qty, approx: false }
+  return { serv: d.exact ? d.label : servLabel(d.label, d.g), servG: d.g, qty, approx: false }
 }
 
 export function makeItem(piece: Piece, matches: Food[], pick: number): DraftItem {
@@ -140,10 +140,15 @@ function mergeDishes(rows: FoodRow[], pieces: Piece[]): Piece[] {
   return out
 }
 
-export function buildDraft(rows: FoodRow[], heard: string, now = new Date()): Draft {
+// Your own foods (My foods from Benchmark) are tried first, then the USDA list.
+export function buildDraft(rows: FoodRow[], heard: string, now = new Date(), mine: MyFood[] = []): Draft {
   const parsed = splitPieces(heard)
   const pieces = mergeDishes(rows, parsed.pieces)
-  const items = pieces.map(pc => { const m = searchFoods(rows, pc.food, 8); return makeItem(pc, m, m.length ? 0 : -1) })
+  const items = pieces.map(pc => {
+    const m = searchMyFoods(mine, pc.food, 8)
+    const matches = m.length ? m : searchFoods(rows, pc.food, 8)
+    return makeItem(pc, matches, matches.length ? 0 : -1)
+  })
   const d = new Date(now); d.setDate(d.getDate() + parsed.dayOffset)
   return { day: dayKey(d.getTime()), meal: parsed.meal || mealGuess(now), items, heard }
 }

@@ -1,6 +1,7 @@
 // Automatic hand-off: logged meals go to a small private mailbox (Netlify),
 // and Benchmark picks them up the next time it opens.
 import { store } from './store'
+import { type MyFood, toMyFood } from './foods'
 
 export const SYNC_URL = 'https://benchmark-meals-sync.netlify.app/api/meals'
 export type SyncStatus = 'off' | 'sending' | 'ok' | 'offline' | 'badkey'
@@ -30,6 +31,19 @@ export function pushQueue(): Promise<boolean> {
     finally { busy = null }
   })()
   return busy
+}
+
+// Benchmark's My foods (saved and scanned), so the glasses can find them. Keeps the last copy when offline.
+export async function pullMyFoods(): Promise<boolean> {
+  if (!store.syncKey) return false
+  try {
+    const r = await fetch(SYNC_URL.replace(/\/meals$/, '/foods'), { headers: { Authorization: `Bearer ${store.syncKey}` }, cache: 'no-store' })
+    if (!r.ok) return false
+    const d = await r.json() as { foods?: unknown[] }
+    const list = (Array.isArray(d.foods) ? d.foods : []).map(toMyFood).filter((x): x is MyFood => x !== null)
+    await store.saveMyFoods(list)
+    return true
+  } catch { return false }
 }
 
 // Checks a key without sending anything (GET only reads the mailbox).
