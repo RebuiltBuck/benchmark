@@ -9,6 +9,7 @@ import { startStt, type SttClient } from './stt'
 import { store } from './store'
 import { pushQueue } from './sync'
 import * as G from './glasses'
+import { gym, gymScreen } from './gym'
 
 export type State =
   | { s: 'home' }
@@ -68,6 +69,7 @@ export const app = {
     const st = this.state, b = this.bridge
     switch (st.s) {
       case 'home': {
+        if (gym.active) { G.show(b, { kind: 'text', body: this.gymText() }); break }
         store.rollDay()
         const t = store.today, n = store.queue.length
         const lines = ['BENCHMARK  -  FOOD LOG', '', `Tap to log ${MEAL_NAMES[mealGuess()].toLowerCase()}`, '']
@@ -101,6 +103,10 @@ export const app = {
         break
     }
   },
+
+  gymText() { return gym.active ? `${gymScreen(gym.active)}\n\nTap to log food` : '' },
+  // Called every second: keeps the rest timer and clock moving without rebuilding the page.
+  gymTick() { if (this.state.s === 'home' && gym.active) G.setText(this.bridge, 'main', this.gymText()) },
 
   listenText(st: { final: string; interim: string; meal: Meal }) {
     const said = (st.final + ' ' + st.interim).trim()

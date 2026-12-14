@@ -3,6 +3,7 @@ import { app } from './app'
 import { store, useBridge } from './store'
 import { mountUi } from './ui'
 import { pushQueue } from './sync'
+import { pollActive } from './gym'
 
 // A single tap has eventType 0, which protobuf leaves out: undefined inside an envelope means CLICK.
 function typeOf(env?: { eventType?: OsEventTypeList }): OsEventTypeList | null {
@@ -27,6 +28,10 @@ async function start() {
   pushQueue().then(() => app.emit())
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pushQueue().then(() => app.emit()) })
   app.render()
+  // Gym mode: check for a workout in Benchmark every 5 s; tick the rest timer every second.
+  const poll = () => pollActive().then(changed => { if (changed && app.state.s === 'home') app.render(); app.emit() })
+  poll(); setInterval(poll, 5000)
+  setInterval(() => app.gymTick(), 1000)
   // ?say=... runs a phrase as if it were spoken (testing without a mic)
   const say = new URLSearchParams(location.search).get('say')
   if (say) app.handleHeard(say)

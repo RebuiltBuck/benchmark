@@ -1266,7 +1266,7 @@ async function performWrite(key) {
     await Cloud.db.doc(Cloud.base + '/' + key).set({ v: v === undefined ? null : clone(v), at: S[key + 'At'] || Date.now() });
   }
 }
-function commit(...keys) { for (const k of keys) { S[k + 'At'] = Date.now(); queue(k, k === 'active' ? 1500 : 600); } }
+function commit(...keys) { for (const k of keys) { S[k + 'At'] = Date.now(); queue(k, k === 'active' ? 1500 : 600); if (k === 'active') pushActiveToGlasses(); } }
 function commitDay(day) { if (!S.meals[day]) S.meals[day] = { day, entries: [] }; S.meals[day].at = Date.now(); queue('f:' + day, 600); }
 function commitWorkout(id) { WV++; if (S.workouts[id]) S.workouts[id].at = Date.now(); queue('w:' + id, 300); }
 
@@ -3871,6 +3871,34 @@ function glassesKey() {
   const k = (S.settings.glassesKey || '').trim();
   return k === 'off' ? '' : (k || BUILTIN_GLASSES_KEY);
 }
+// Gym mode: send the workout in progress to the mailbox so the glasses can show it.
+// Weights go out already in your display unit (kg or lb), as text the glasses print as-is.
+let activeT = 0, activeLast = '';
+function activeSnapshot() {
+  const w = S.active; if (!w) return null;
+  return {
+    id: w.id, name: w.name, start: w.start, unit: U(),
+    rest: w.rest ? { end: w.rest.end, total: w.rest.total } : null,
+    exercises: w.exercises.map(e => ({
+      name: getEx(e.exId).name,
+      sets: e.sets.map(s => ({
+        type: s.type || 'n', done: !!s.done,
+        w: s.w != null ? fmtW(s.w) : (s.tw != null ? fmtW(s.tw) : null),
+        r: s.r ?? s.tr ?? null, t: s.t ?? s.tt ?? null,
+      })),
+    })),
+  };
+}
+function pushActiveToGlasses() {
+  let key; try { key = glassesKey(); } catch (e) { return; } // can run before this part of the script has loaded
+  if (!key) return;
+  clearTimeout(activeT);
+  activeT = setTimeout(() => {
+    const snap = activeSnapshot(); const body = JSON.stringify({ active: snap });
+    if (body === activeLast) return; activeLast = body;
+    fetch(GLASSES_SYNC_URL.replace('/meals', '/active'), { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => { activeLast = ''; });
+  }, 400);
+}
 let glassesBusy = null;
 function syncGlasses(manual) {
   const key = glassesKey(); if (!key) return Promise.resolve('off');
@@ -4437,6 +4465,7 @@ loadLocal(); rebuildEx(); applySettings();
 try { const t = sessionStorage.getItem('ironlog.tab'); if (t && WSUBS.some(x => x[0] === t)) { UI.tab = 'workout'; UI.wsub = t; } else if (t && TABS.some(x => x[0] === t)) UI.tab = t; const w = sessionStorage.getItem('ironlog.wsub'); if (w && WSUBS.some(x => x[0] === w)) UI.wsub = w; } catch (e) {}
 renderAll(); animateIn($('#view'));
 if (S.active) openWorkout();
+pushActiveToGlasses(); // let the glasses know what's running (or that nothing is)
 initCloud().finally(() => setTimeout(maybeOnboard, 300));
 setTimeout(() => syncGlasses(false), 600);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncGlasses(false); });
