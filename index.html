@@ -1685,7 +1685,7 @@ function viewMore() {
     <button class="row" data-act="export-csv"><div class="row-l">Export sets as a spreadsheet<div class="small muted">Every set, as .csv</div></div>${ic('right', 'chev')}</button>
     <button class="row" data-act="export-food"><div class="row-l">Export food log as a spreadsheet<div class="small muted">Every food, as .csv</div></div>${ic('right', 'chev')}</button>
     <button class="row" data-act="import"><div class="row-l">Restore from a backup</div>${ic('right', 'chev')}</button>
-    <button class="row" data-act="glasses-sync"><div class="row-l">Glasses sync<div class="small muted">${(S.settings.glassesKey || '').trim() ? 'On · meals from your Even G2 come in by themselves' : 'Bring in meals logged on your Even G2'}</div></div>${ic('right', 'chev')}</button>
+    <button class="row" data-act="glasses-sync"><div class="row-l">Glasses sync<div class="small muted">${glassesKey() ? 'On · meals from your Even G2 come in by themselves' : 'Bring in meals logged on your Even G2'}</div></div>${ic('right', 'chev')}</button>
     ${demoN ? `<button class="row" data-act="demo-clear"><div class="row-l">Remove demo data<div class="small muted">${demoN} demo workouts</div></div>${ic('right', 'chev')}</button>` : `<button class="row" data-act="demo-load"><div class="row-l">Load demo data<div class="small muted">Sample workouts to explore</div></div>${ic('right', 'chev')}</button>`}
     <button class="row" data-act="erase"><div class="row-l" style="color:var(--bad)">Erase all data</div></button>
   </div>
@@ -3864,9 +3864,16 @@ function finishGlassesImport(list, quiet) {
 }
 // Automatic sync: the glasses app drops meals in a small private mailbox; Benchmark picks them up.
 const GLASSES_SYNC_URL = 'https://benchmark-meals-sync.netlify.app/api/meals';
+// Built-in key so sync works with no setup. Public on purpose; must match SYNC_KEY on Netlify
+// and BUILTIN_SYNC_KEY in glasses-src/src/store.ts. A saved key overrides it; 'off' turns sync off.
+const BUILTIN_GLASSES_KEY = 'bm-g2-7Qx4Lr9KcVt2NwZp8HsJ3mYdF6aE';
+function glassesKey() {
+  const k = (S.settings.glassesKey || '').trim();
+  return k === 'off' ? '' : (k || BUILTIN_GLASSES_KEY);
+}
 let glassesBusy = null;
 function syncGlasses(manual) {
-  const key = (S.settings.glassesKey || '').trim(); if (!key) return Promise.resolve('off');
+  const key = glassesKey(); if (!key) return Promise.resolve('off');
   if (glassesBusy) return glassesBusy;
   glassesBusy = (async () => {
     try {
@@ -3886,20 +3893,20 @@ function syncGlasses(manual) {
   return glassesBusy;
 }
 function glassesSyncDialog() {
-  const has = !!(S.settings.glassesKey || '').trim();
-  const d = openDialog(`<div class="dlg-title">Glasses sync</div><p class="muted small">Paste the sync key from the Benchmark Glasses app. Meals you log on the glasses then show up here on their own.</p><div class="field"><label class="lbl" for="gl-key">Sync key</label><input class="txt" id="gl-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(S.settings.glassesKey || '')}" placeholder="Paste sync key"></div><div class="foot-row">${has ? '<button class="btn ghost" data-k="off">Turn off</button>' : '<button class="btn ghost" data-k="0">Cancel</button>'}<button class="btn primary" data-k="1">Save</button></div>`);
+  const has = !!glassesKey();
+  const d = openDialog(`<div class="dlg-title">Glasses sync</div><p class="muted small">Paste the sync key from the Benchmark Glasses app. Meals you log on the glasses then show up here on their own.</p><div class="field"><label class="lbl" for="gl-key">Sync key</label><input class="txt" id="gl-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(S.settings.glassesKey === 'off' ? '' : (S.settings.glassesKey || ''))}" placeholder="Leave empty to use the built-in key"></div><div class="foot-row">${has ? '<button class="btn ghost" data-k="off">Turn off</button>' : '<button class="btn ghost" data-k="0">Cancel</button>'}<button class="btn primary" data-k="1">Save</button></div>`);
   d.el.addEventListener('click', async e => {
     const b = e.target.closest('[data-k]'); if (!b) return;
     if (b.dataset.k === '0') return d.close();
-    if (b.dataset.k === 'off') { S.settings.glassesKey = ''; commit('settings'); d.close(); toast('Glasses sync is off'); renderView(); return; }
-    const v = $('#gl-key', d.el).value.trim(); if (!v) { toast('Paste the sync key first'); return; }
+    if (b.dataset.k === 'off') { S.settings.glassesKey = 'off'; commit('settings'); d.close(); toast('Glasses sync is off'); renderView(); return; }
+    const v = $('#gl-key', d.el).value.trim();
     S.settings.glassesKey = v; commit('settings'); d.close(); renderView();
     const res = await syncGlasses(true);
     if (res === 'ok') toast('Glasses sync is on');
   });
 }
 async function fromGlasses() {
-  if ((S.settings.glassesKey || '').trim()) { const r = await syncGlasses(true); if (r === 'badkey') glassesSyncDialog(); return; }
+  if (glassesKey()) { const r = await syncGlasses(true); if (r === 'badkey') glassesSyncDialog(); return; }
   let text = '';
   try { if (navigator.clipboard && navigator.clipboard.readText) text = await navigator.clipboard.readText(); } catch (e) {}
   const list = parseGlasses(text);

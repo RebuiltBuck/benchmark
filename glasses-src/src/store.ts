@@ -15,6 +15,10 @@ async function set(key: string, val: string) {
   if (bridge) { try { await bridge.setLocalStorage(key, val) } catch { /* ignore */ } }
 }
 
+// Built-in sync key, so the glasses and Benchmark pair with no setup.
+// It's public in this repo on purpose; it must match SYNC_KEY on Netlify and BUILTIN_GLASSES_KEY in index.html.
+export const BUILTIN_SYNC_KEY = 'bm-g2-7Qx4Lr9KcVt2NwZp8HsJ3mYdF6aE'
+
 const K = { key: 'bmfood.dgkey', queue: 'bmfood.queue', today: 'bmfood.today', copied: 'bmfood.copied', sync: 'bmfood.synckey', sent: 'bmfood.sent' }
 
 export interface Today { day: string; cal: number; p: number; n: number }
@@ -32,7 +36,7 @@ export const store = {
     try { const q = JSON.parse((await get(K.queue)) || '[]'); if (Array.isArray(q)) this.queue = q } catch { this.queue = [] }
     try { const t = JSON.parse((await get(K.today)) || 'null'); if (t && t.day) this.today = t } catch { /* keep default */ }
     this.copiedAt = Number(await get(K.copied)) || 0
-    this.syncKey = (await get(K.sync)).trim()
+    this.syncKey = (await get(K.sync)).trim() || BUILTIN_SYNC_KEY
     try { const t = JSON.parse((await get(K.sent)) || 'null'); if (t && t.day) this.sentToday = t } catch { /* keep default */ }
     this.rollDay()
   },
@@ -55,7 +59,8 @@ export const store = {
     await set(K.queue, JSON.stringify(this.queue))
   },
   async clear() { this.queue = []; await set(K.queue, '[]') },
-  async saveSyncKey(k: string) { this.syncKey = k.trim(); await set(K.sync, this.syncKey) },
+  // An empty key goes back to the built-in one.
+  async saveSyncKey(k: string) { await set(K.sync, k.trim()); this.syncKey = k.trim() || BUILTIN_SYNC_KEY },
   async markSent(ids: string[]) {
     const d = dayKey(Date.now())
     if (this.sentToday.day !== d) this.sentToday = { day: d, n: 0 }
