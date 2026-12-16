@@ -49,6 +49,8 @@ async function start() {
     if (any(OsEventTypeList.SYSTEM_EXIT_EVENT) || any(OsEventTypeList.ABNORMAL_EXIT_EVENT)) { app.cancelListening(); return }
     if (any(OsEventTypeList.FOREGROUND_ENTER_EVENT)) { app.render(); pullMyFoods(); pushQueue().then(() => app.emit()); return }
     if (any(OsEventTypeList.DOUBLE_CLICK_EVENT)) { app.onDoubleTap(); return }
+    if (any(OsEventTypeList.LONG_PRESS_EVENT)) { app.onLongPress(); return }
+    if (any(OsEventTypeList.LONG_PRESS_RELEASE_EVENT)) return
     if (any(OsEventTypeList.CLICK_EVENT)) {
       const now = Date.now(); if (now - lastTap < 250) return; lastTap = now // one tap can arrive in two envelopes
       let idx: number | null = null

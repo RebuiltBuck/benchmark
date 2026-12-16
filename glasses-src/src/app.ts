@@ -9,7 +9,7 @@ import { startStt, type SttClient } from './stt'
 import { store } from './store'
 import { pushQueue } from './sync'
 import * as G from './glasses'
-import { gym, gymScreen } from './gym'
+import { gym, gymScreen, gymDetail, nextSet, saveActive, markLocalChange, DETAIL_MS } from './gym'
 
 export type State =
   | { s: 'home' }
@@ -104,9 +104,38 @@ export const app = {
     }
   },
 
-  gymText() { return gym.active ? `${gymScreen(gym.active)}\n\nTap to log food` : '' },
+  gymText() {
+    if (!gym.active) return ''
+    return gym.view === 'detail' ? gymDetail(gym.active) : gymScreen(gym.active)
+  },
   // Called every second: keeps the rest timer and clock moving without rebuilding the page.
-  gymTick() { if (this.state.s === 'home' && gym.active) G.setText(this.bridge, 'main', this.gymText()) },
+  // The hold view closes itself after DETAIL_MS.
+  gymTick() {
+    if (this.state.s !== 'home' || !gym.active) return
+    if (gym.view === 'detail' && Date.now() >= gym.detailUntil) { gym.view = 'home'; this.render(); return }
+    G.setText(this.bridge, 'main', this.gymText())
+  },
+
+  // Tap during a workout: mark the next set done, start the rest timer, save it.
+  async completeSet() {
+    const a = gym.active
+    if (!a) return
+    const next = nextSet(a)
+    if (!next) { this.render(); return }
+    gym.active = next
+    markLocalChange()
+    this.render()
+    this.emit()
+    await saveActive(next)
+  },
+
+  // Hold during a workout: show the whole workout for a few seconds.
+  onLongPress() {
+    if (this.state.s !== 'home' || !gym.active) return
+    gym.view = 'detail'
+    gym.detailUntil = Date.now() + DETAIL_MS
+    this.render()
+  },
 
   listenText(st: { final: string; interim: string; meal: Meal }) {
     const said = (st.final + ' ' + st.interim).trim()
@@ -283,7 +312,11 @@ export const app = {
   onTap(listIndex: number | null) {
     const st = this.state
     switch (st.s) {
-      case 'home': this.startListening(); break
+      case 'home':
+        if (gym.active && gym.view === 'detail') { gym.view = 'home'; this.render(); break }
+        if (gym.active) { this.completeSet(); break }
+        this.startListening()
+        break
       case 'listen': this.stopListening(); break
       case 'done': case 'message': this.set({ s: 'home' }); break
       case 'review': {
