@@ -51,7 +51,9 @@ html[data-accent="yellow"] { --acc-l: #8A6500; --acc-d: #F2C230; --acc-ink-l: #F
   --accent-grad: linear-gradient(135deg, color-mix(in srgb, var(--accent) 72%, #fff) 0%, var(--accent) 48%, color-mix(in srgb, var(--accent) 70%, #000) 100%);
   --glow: color-mix(in srgb, var(--accent) 55%, transparent);
   --ambient: radial-gradient(42% 34% at 12% 8%, var(--amb1), transparent 72%), radial-gradient(48% 38% at 95% 32%, var(--amb2), transparent 72%), radial-gradient(55% 42% at 30% 105%, var(--amb3), transparent 72%); }
-html[data-tint="on"] { --amb1: color-mix(in srgb, var(--accent) 40%, transparent); --amb2: color-mix(in srgb, var(--accent) 30%, transparent); --amb3: color-mix(in srgb, var(--accent) 16%, transparent); }
+html:root[data-tint="on"], html:root.force-dark[data-tint="on"] { --amb1: color-mix(in srgb, var(--accent) 62%, transparent); --amb2: color-mix(in srgb, var(--accent) 46%, transparent); --amb3: color-mix(in srgb, var(--accent) 30%, transparent); }
+html:root[data-tint="on"][data-accent="chalk"] { --amb1: rgb(255 255 255 / .28); --amb2: rgb(255 255 255 / .18); --amb3: rgb(255 255 255 / .12); }
+html:root.force-light[data-tint="on"][data-accent="chalk"] { --amb1: rgb(0 0 0 / .16); --amb2: rgb(0 0 0 / .11); --amb3: rgb(0 0 0 / .08); }
 
 * { box-sizing: border-box; }
 html { font-size: 18px; -webkit-text-size-adjust: 100%; background: var(--bar); }
@@ -126,6 +128,7 @@ p { margin: 0; }
 .hname { font-weight: 700; font-size: 1.0625rem; line-height: 1.25; text-align: left; }
 .hsub { color: var(--muted); font-size: .875rem; }
 .minus { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--surface-2); flex: none; }
+.offday { display: flex; flex-direction: column; gap: 12px; opacity: .6; }
 .quit { display: flex; align-items: center; gap: 14px; }
 .big { font-weight: 700; font-size: 2.5rem; line-height: 1; letter-spacing: -.01em; }
 .big small { font-size: 1rem; font-weight: 700; color: var(--muted); margin-left: 4px; letter-spacing: 0; }
@@ -210,7 +213,7 @@ p { margin: 0; }
 'use strict';
 // ---------- storage ----------
 const KEY = 'milestone.v1';
-const VERSION = 1;
+const VERSION = 2;
 const blank = () => ({ v: 1, settings: { accent: 'chalk', tint: 'off', theme: 'auto', weekStart: 0, bmLink: true }, habits: [], logs: {}, slips: {} });
 let S = blank();
 try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(blank(), JSON.parse(raw)); } catch (e) {}
@@ -231,6 +234,13 @@ const daysBetween = (a, b) => Math.round((dparse(b) - dparse(a)) / 864e5);
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const fmtDay = k => { const d = dparse(k); return `${DOW[d.getDay()]}, ${MON[d.getMonth()].slice(0, 3)} ${d.getDate()}`; };
+function schedLabel(h) {
+  if (h.kind === 'quit') return 'Quit · days since';
+  if (h.per === 'week') return `${h.target}× a week`;
+  const d = [...(h.days || [0, 1, 2, 3, 4, 5, 6])].sort().join('');
+  const when = d === '0123456' ? 'Every day' : d === '12345' ? 'Mon–Fri' : d === '06' ? 'Weekends' : (h.days || []).slice().sort((a, b) => ((a - S.settings.weekStart + 7) % 7) - ((b - S.settings.weekStart + 7) % 7)).map(x => DOW[x]).join(', ');
+  return (h.target > 1 ? `${h.target}× a day · ` : '') + when;
+}
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const IC = {
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -340,7 +350,7 @@ function ringSVG(p, size = 64) {
 function habitRow(h) {
   const k = today(), week = h.per === 'week'; const n = week ? weekCount(h, k) : countOn(h, k); const tgt = h.target || 1; const full = n >= tgt; const s = streaks(h);
   const manual = (S.logs[k] && S.logs[k][h.id]) || 0;
-  const sub = [week ? `${n} of ${tgt} this week` : tgt > 1 ? `${n} of ${tgt} today` : (full ? 'Done today' : (scheduled(h, k) ? 'Not done yet' : 'Rest day')),
+  const sub = [week ? `${n} of ${tgt} this week` : tgt > 1 ? `${n} of ${tgt} today` : (full ? 'Done today' : (scheduled(h, k) ? 'Not done yet' : schedLabel(h))),
     s.cur ? `${s.cur}-${s.unit} streak` : (s.best ? `Best ${plural(s.best, s.unit)}` : '')].filter(Boolean).join(' · ');
   const inner = full ? ic('check') : (tgt > 1 || week ? `<span>${n}</span>` : '');
   return `<div class="card habit ${full ? 'done' : ''}">
@@ -362,8 +372,10 @@ function vToday() {
   const due = daily.filter(h => scheduled(h, k)); const done = due.filter(h => doneOn(h, k)).length;
   let h = '';
   if (due.length) h += `<div class="card summary">${ringSVG(done / due.length)}<div><div class="h3" style="font-weight:700;font-size:1.25rem">${done === due.length ? 'All done today' : `${done} of ${due.length} done`}</div><div class="muted small">${done === due.length ? 'Nice work. Keep the streaks going.' : `${plural(due.length - done, 'habit')} left today`}</div></div></div>`;
-  if (daily.length) h += `<div class="sec">Daily</div>` + daily.sort((a, b) => scheduled(b, k) - scheduled(a, k)).map(habitRow).join('');
+  const off = daily.filter(x => !scheduled(x, k));
+  if (due.length) h += `<div class="sec">Daily</div>` + due.map(habitRow).join('');
   if (weekly.length) h += `<div class="sec">This week</div>` + weekly.map(habitRow).join('');
+  if (off.length) h += `<div class="sec">Not today</div><div class="offday">` + off.map(habitRow).join('') + '</div>';
   if (q.length) h += `<div class="sec">Days since</div>` + q.map(quitRow).join('');
   h += installHint();
   return h;
@@ -449,7 +461,7 @@ function vCalendar() {
 function vOptions() {
   const sw = (id, on, label, sub) => `<div class="li"><div class="grow"><div style="font-weight:700">${label}</div>${sub ? `<div class="muted small">${sub}</div>` : ''}</div><button class="switch" role="switch" aria-checked="${on}" data-act="set" data-k="${id}" aria-label="${label}"></button></div>`;
   const acc = [['chalk', '#F2F2F2', 'Black and white'], ['red', '#E3141E', 'Red'], ['blue', '#5D9BFF', 'Blue'], ['green', '#45CF86', 'Green'], ['yellow', '#F2C230', 'Yellow']];
-  const list = S.habits.length ? S.habits.map((h, i) => `<div class="li"><button class="grow" data-act="edit" data-h="${h.id}" style="text-align:left"><div style="font-weight:700">${esc(h.name)}</div><div class="muted small">${h.kind === 'quit' ? 'Quit · days since' : (h.per === 'week' ? `${h.target}× a week` : h.target > 1 ? `${h.target}× a day` : 'Daily')}${h.link === 'benchmark' ? ' · Benchmark' : ''}</div></button>${h.archived ? '<span class="tag">Paused</span>' : ''}<button class="icon-btn" data-act="move" data-h="${h.id}" data-d="-1" aria-label="Move ${esc(h.name)} up" ${i ? '' : 'disabled style="opacity:.3"'}>${ic('up')}</button></div>`).join('') : '<p class="muted small" style="padding:8px 2px">No habits yet.</p>';
+  const list = S.habits.length ? S.habits.map((h, i) => `<div class="li"><button class="grow" data-act="edit" data-h="${h.id}" style="text-align:left"><div style="font-weight:700">${esc(h.name)}</div><div class="muted small">${esc(schedLabel(h))}${h.link === 'benchmark' ? ' · Benchmark' : ''}</div></button>${h.archived ? '<span class="tag">Paused</span>' : ''}<button class="icon-btn" data-act="move" data-h="${h.id}" data-d="-1" aria-label="Move ${esc(h.name)} up" ${i ? '' : 'disabled style="opacity:.3"'}>${ic('up')}</button></div>`).join('') : '<p class="muted small" style="padding:8px 2px">No habits yet.</p>';
   return `<div class="sec">Habits</div><div class="card"><div class="list">${list}</div><button class="btn block" style="margin-top:10px" data-act="new">${ic('plus')} Add a habit</button></div>
   <div class="sec">Look</div><div class="card" style="display:flex;flex-direction:column;gap:14px">
     <div class="field"><span class="lbl">Color</span><div class="row" style="gap:6px">${acc.map(([v, c, n]) => `<button class="swatch" data-act="accent" data-v="${v}" aria-pressed="${S.settings.accent === v}" aria-label="${n}"><i style="background:${c}"></i></button>`).join('')}</div></div>
@@ -527,7 +539,7 @@ function editSheet(id) {
     ${E.kind === 'good' ? `
       <div class="field"><span class="lbl">How often</span><div class="seg"><button data-act="e-per" data-v="day" aria-pressed="${E.per === 'day'}">Daily</button><button data-act="e-per" data-v="week" aria-pressed="${E.per === 'week'}">Weekly</button></div></div>
       <div class="row"><div class="grow"><div class="lbl">${E.per === 'week' ? 'Times a week' : 'Times a day'}</div><div class="muted small">${E.per === 'week' ? 'Any days you like' : 'Like 5 for prayers or 8 for cups of water'}</div></div><div class="stepper"><button class="minus" data-act="e-tgt" data-d="-1" aria-label="Fewer">${ic('minus')}</button><b>${E.target}</b><button class="minus" data-act="e-tgt" data-d="1" aria-label="More">${ic('plus')}</button></div></div>
-      ${E.per === 'day' ? `<div class="field"><span class="lbl">On these days</span><div class="wk">${order.map(d => `<button data-act="e-day" data-v="${d}" aria-pressed="${E.days.includes(d)}" aria-label="${DOW[d]}">${DOW[d][0]}</button>`).join('')}</div></div>` : ''}
+      ${E.per === 'day' ? `<div class="field"><span class="lbl">On these days</span><div class="chips">${[['0123456', 'Every day'], ['12345', 'Mon–Fri'], ['06', 'Weekends']].map(([v, n]) => `<button class="chip ${[...E.days].sort().join('') === v ? 'on' : ''}" data-act="e-days" data-v="${v}">${n}</button>`).join('')}</div><div class="wk">${order.map(d => `<button data-act="e-day" data-v="${d}" aria-pressed="${E.days.includes(d)}" aria-label="${DOW[d]}">${DOW[d][0]}</button>`).join('')}</div></div>` : ''}
       <div class="li" style="border:0;padding:0"><div class="grow"><div style="font-weight:700">Count Benchmark workouts</div><div class="muted small">Checks this off when you log a workout in Benchmark</div></div><button class="switch" role="switch" aria-checked="${E.link === 'benchmark'}" data-act="e-link" aria-label="Count Benchmark workouts"></button></div>`
     : `<div class="field"><label class="lbl" for="e-start">Clean since</label><input type="date" id="e-start" class="txt" value="${E.start}" max="${today()}"><span class="muted small">The counter starts from this day. Log slips from Today or the calendar.</span></div>`}
     <button class="btn primary block" data-act="e-save">${h0 ? 'Save' : 'Add habit'}</button>
@@ -586,6 +598,7 @@ const ACT = {
   'e-per': el => { const E = UI.edit; E.per = el.dataset.v; if (E.per === 'week' && E.target < 2) E.target = 3; if (E.per === 'day' && E.target > 20) E.target = 1; refreshEdit(); },
   'e-tgt': el => { const E = UI.edit; E.target = Math.max(1, Math.min(E.per === 'week' ? 7 : 50, E.target + +el.dataset.d)); refreshEdit(); },
   'e-day': el => { const E = UI.edit, d = +el.dataset.v; E.days = E.days.includes(d) ? E.days.filter(x => x !== d) : [...E.days, d].sort(); if (!E.days.length) E.days = [d]; refreshEdit(); },
+  'e-days': el => { UI.edit.days = el.dataset.v.split('').map(Number); refreshEdit(); },
   'e-link': () => { const E = UI.edit; E.link = E.link === 'benchmark' ? '' : 'benchmark'; refreshEdit(); },
   'e-save': () => {
     const E = UI.edit; E.name = ($('#e-name') || {}).value?.trim() || E.name.trim(); if (!E.name) { toast('Give it a name'); $('#e-name').focus(); return; }
