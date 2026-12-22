@@ -1,12 +1,13 @@
 // Benchmark offline support. Bump VERSION with each new build.
-const VERSION = 'benchmark-v46';
+const VERSION = 'benchmark-v46-m1';
 const SHELL = ['./', './index.html', './zxing.min.js', './foods-usda.txt', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => !k.startsWith(VERSION)).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => !k.startsWith(VERSION) && !k.startsWith('milestone-')).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const req = e.request; if (req.method !== 'GET') return;
   const u = new URL(req.url);
   if (u.hostname.endsWith('openfoodfacts.org')) return; // always live
+  if (u.origin === location.origin && u.pathname.includes('/milestone/')) return; // Milestone has its own worker
   if (u.origin === location.origin) {
     // The page itself: always try the network first so updates show on the next open; use the saved copy offline.
     if (req.mode === 'navigate' || u.pathname.endsWith('/') || u.pathname.endsWith('index.html')) {
