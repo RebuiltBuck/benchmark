@@ -85,7 +85,7 @@ p { margin: 0; }
 .topbar .sub { color: var(--muted); font-size: .875rem; margin-top: 4px; }
 #view { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 28px; }
 .inner { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
-.tabs { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--glass-2); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); border-top: 1px solid var(--line); padding: 4px 4px calc(env(safe-area-inset-bottom) + 4px); }
+.tabs { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--glass-2); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); border-top: 1px solid var(--line); padding: 4px 4px calc(env(safe-area-inset-bottom) + 4px); }
 .tab { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 0 5px; color: var(--muted); font-size: .75rem; font-weight: 700; border-radius: 10px; }
 .tab .ic { width: 1.375rem; height: 1.375rem; }
 .tab[aria-current="page"] { color: var(--accent); }
@@ -136,7 +136,7 @@ p { margin: 0; }
 .ring { width: 64px; height: 64px; flex: none; }
 .ring circle { fill: none; stroke-width: 7; }
 .ring .bg { stroke: var(--surface-2); }
-.ring .fg { stroke: var(--accent); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset .5s var(--ease); }
+.ring .fg { stroke: var(--accent); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; }
 
 /* calendar */
 .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
@@ -179,10 +179,57 @@ p { margin: 0; }
 .stepper { display: flex; align-items: center; gap: 10px; }
 .stepper b { min-width: 2.2em; text-align: center; font-size: 1.375rem; }
 
+/* motion: --p animates (rings, bars, checks) because it's a registered number */
+@property --p { syntax: '<number>'; inherits: false; initial-value: 0; }
+.hcheck { transition: transform .18s var(--ease), --p .65s cubic-bezier(.3,1.25,.4,1), background-color .3s; }
+.ring .fg { stroke-dashoffset: calc(var(--c) * (1 - var(--p)) * 1px); transition: --p .8s cubic-bezier(.3,1.1,.4,1); }
+.bar { height: 12px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.bar > i { display: block; height: 100%; width: calc(min(var(--p), 1) * 100%); border-radius: inherit; background: var(--accent-grad); box-shadow: 0 0 14px -2px var(--glow); transition: --p .9s cubic-bezier(.3,1.1,.4,1); }
+.habit, .quit, .goal { position: relative; overflow: hidden; }
+.hcheck.pop { animation: pop .6s cubic-bezier(.2,.9,.3,1.35); }
+.hcheck.unpop { animation: unpop .35s var(--ease); }
+.hcheck.pop .ic path { stroke-dasharray: 24; animation: draw .45s .08s var(--ease) backwards; }
+@keyframes pop { 0% { transform: scale(1); } 30% { transform: scale(1.28); } 60% { transform: scale(.92); } 100% { transform: scale(1); } }
+@keyframes unpop { 0% { transform: scale(1); } 40% { transform: scale(.82); } 100% { transform: scale(1); } }
+@keyframes draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+.sheen::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(105deg, transparent 25%, color-mix(in srgb, var(--accent) 38%, transparent) 50%, transparent 75%); transform: translateX(-110%); animation: sheen .9s cubic-bezier(.3,.7,.3,1) forwards; }
+@keyframes sheen { to { transform: translateX(110%); } }
+.habit.done, .goal.hit { transition: background .5s; }
+.shake { animation: shake .45s var(--ease); }
+@keyframes shake { 20% { transform: translateX(-7px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(2px); } }
+.inner.enter > * { animation: rise .5s cubic-bezier(.2,.9,.3,1.1) backwards; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+.tab .ic { transition: transform .3s cubic-bezier(.3,1.5,.4,1); }
+.tab[aria-current="page"] .ic { transform: translateY(-2px) scale(1.12); }
+.summary.allin .ring { animation: pop .7s cubic-bezier(.2,.9,.3,1.35); }
+.fx { position: fixed; z-index: 60; pointer-events: none; border-radius: 50%; will-change: transform, opacity; }
+.fx.ring-fx { border: 3px solid var(--accent); background: transparent; }
+.fx.conf { border-radius: 2px; }
+.day.pop { animation: pop .5s cubic-bezier(.2,.9,.3,1.35); }
+.big .num { display: inline-block; }
+@media (prefers-reduced-motion: reduce) { .hcheck.pop, .hcheck.unpop, .sheen::after, .shake, .inner.enter > *, .day.pop, .summary.allin .ring { animation: none !important; } .fx { display: none; } }
+
+/* goals */
+.goal { display: flex; flex-direction: column; gap: 10px; }
+.goal .top { display: flex; align-items: flex-start; gap: 12px; }
+.goal .amt { font-weight: 700; font-size: 1.5rem; line-height: 1.1; }
+.goal .amt small { font-size: .9375rem; color: var(--muted); font-weight: 700; }
+.goal.hit { background: linear-gradient(color-mix(in srgb, var(--accent) 12%, transparent), color-mix(in srgb, var(--accent) 12%, transparent)), linear-gradient(180deg, var(--glass-hi), var(--glass)); }
+.months { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; align-items: end; height: 96px; }
+.months .m { display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; }
+.months .m i { width: 100%; max-width: 34px; border-radius: 8px; background: var(--surface-2); height: calc(max(var(--p), .04) * 70px); transition: --p .8s cubic-bezier(.3,1.1,.4,1); }
+.months .m.hit i { background: var(--accent-grad); }
+.months .m span { font-size: .75rem; font-weight: 700; color: var(--muted); }
+.entry { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-top: 1px solid var(--line); }
+.entry:first-child { border-top: 0; }
+.amt-in { font-size: 1.75rem; font-weight: 700; min-height: 60px; text-align: center; }
+.achieved { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.badge { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-grad); color: var(--accent-ink); flex: none; }
+
 /* sheet and dialog */
 .scrim { position: fixed; inset: 0; background: rgb(0 0 0 / .4); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); z-index: 20; opacity: 0; transition: opacity .25s; }
 .scrim.open { opacity: 1; }
-.sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 92%; z-index: 21; display: flex; flex-direction: column; background: var(--glass-2); -webkit-backdrop-filter: blur(34px) saturate(180%); backdrop-filter: blur(34px) saturate(180%); border: 1px solid var(--glass-line); border-bottom: 0; border-radius: 24px 24px 0 0; transform: translateY(100%); transition: transform .35s var(--ease); box-shadow: 0 -10px 40px rgb(0 0 0 / .3); }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 92%; z-index: 21; display: flex; flex-direction: column; background: var(--glass-2); -webkit-backdrop-filter: blur(34px) saturate(180%); backdrop-filter: blur(34px) saturate(180%); border: 1px solid var(--glass-line); border-bottom: 0; border-radius: 24px 24px 0 0; transform: translateY(100%); transition: transform .5s cubic-bezier(.22,1.12,.36,1); box-shadow: 0 -10px 40px rgb(0 0 0 / .3); }
 .sheet.open { transform: none; }
 .sheet-head { display: flex; align-items: center; gap: 10px; padding: 16px 16px 8px; max-width: 640px; width: 100%; margin: 0 auto; }
 .sheet-head h2 { flex: 1; font-size: 1.25rem; }
@@ -204,6 +251,7 @@ p { margin: 0; }
   <main id="view"></main>
   <nav class="tabs" aria-label="Sections">
     <button class="tab" data-act="tab" data-tab="today"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>Today</button>
+    <button class="tab" data-act="tab" data-tab="goals"><svg class="ic" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 3.5L16 11H5"/></svg>Goals</button>
     <button class="tab" data-act="tab" data-tab="calendar"><svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Calendar</button>
     <button class="tab" data-act="tab" data-tab="options"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Options</button>
   </nav>
@@ -213,13 +261,13 @@ p { margin: 0; }
 'use strict';
 // ---------- storage ----------
 const KEY = 'milestone.v1';
-const VERSION = 2;
-const blank = () => ({ v: 1, settings: { accent: 'chalk', tint: 'off', theme: 'auto', weekStart: 0, bmLink: true }, habits: [], logs: {}, slips: {} });
+const VERSION = 3;
+const blank = () => ({ v: 1, settings: { accent: 'chalk', tint: 'off', theme: 'auto', weekStart: 0, bmLink: true }, habits: [], logs: {}, slips: {}, goals: [], glog: {} });
 let S = blank();
 try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(blank(), JSON.parse(raw)); } catch (e) {}
 S.settings = Object.assign(blank().settings, S.settings || {});
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
-const UI = { tab: 'today', calHabit: 'all', month: null };
+const UI = { tab: 'today', calHabit: 'all', month: null, lastP: {}, fx: [], enter: true };
 
 // ---------- helpers ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -326,26 +374,85 @@ function setCount(h, k, n) {
   save();
 }
 function tapHabit(h, k = today()) {
+  const beforeV = h.per === 'week' ? weekCount(h, k) : countOn(h, k);
   const before = countOn(h, k), manual = (S.logs[k] && S.logs[k][h.id]) || 0, tgt = h.per === 'week' ? 1 : (h.target || 1);
   if (h.per === 'day' && tgt === 1 && before >= 1) { if (manual) setCount(h, k, 0); else toast('Counted from your Benchmark workout'); }
   else setCount(h, k, Math.max(manual, before) + 1);
-  if (navigator.vibrate) navigator.vibrate(10);
-  render();
-  const s = streaks(h); if (h.per === 'day' && doneOn(h, k) && before < (h.target || 1) && s.cur > 1) toast(`${plural(s.cur, 'day')} in a row`);
+  const after = h.per === 'week' ? weekCount(h, k) : countOn(h, k); const full = after >= (h.target || 1), was = beforeV >= (h.target || 1);
+  const dueNow = good().filter(x => x.per === 'day' && scheduled(x, k)); const allDone = dueNow.length > 0 && dueNow.every(x => doneOn(x, k));
+  const wasAll = UI.wasAll; UI.allDone = allDone && !wasAll;
+  if (navigator.vibrate) navigator.vibrate(after > beforeV ? (full && !was ? [12, 40, 18] : 10) : 6);
+  UI.fx.push(() => {
+    const el = $(`.hcheck[data-h="${h.id}"]`), row = $(`[data-hrow="${h.id}"]`); if (!el) return;
+    if (after < beforeV) { el.classList.add('unpop'); return; }
+    el.classList.add('pop');
+    if (full && !was) { burst(el, true); if (row) row.classList.add('sheen'); } else burst(el, false);
+    if (UI.allDone) { setTimeout(() => confetti(), 250); toast('Everything done today'); }
+  });
+  render(); UI.allDone = false;
+  const s = streaks(h); if (!UI.fxToast && h.per === 'day' && doneOn(h, k) && before < (h.target || 1) && s.cur > 1 && !allDone) toast(`${s.cur}-day streak`);
 }
 async function logSlip(h) {
   const k = await chooser(`Slipped on ${h.name}?`, [{ v: today(), label: 'Today', sub: 'Resets the counter to 0' }, { v: addDays(today(), -1), label: 'Yesterday' }, { v: 'pick', label: 'Another day' }]);
   if (!k) return; let day = k;
   if (k === 'pick') { day = await askDate('Which day?', today()); if (!day) return; }
   if (day < h.start) h.start = day;
-  const arr = S.slips[h.id] = S.slips[h.id] || []; if (!arr.includes(day)) arr.push(day); save(); render();
+  const arr = S.slips[h.id] = S.slips[h.id] || []; if (!arr.includes(day)) arr.push(day); save();
+  if (navigator.vibrate) navigator.vibrate([20, 30, 20]);
+  UI.fx.push(() => { const c = $(`[data-q="${h.id}"]`); if (c) c.classList.add('shake'); }); render();
   toast('Logged. Counter reset', () => { S.slips[h.id] = (S.slips[h.id] || []).filter(x => x !== day); save(); render(); });
 }
 
+// ---------- effects ----------
+const reduced = () => matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const accentColor = () => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#fff';
+function burst(el, big) {
+  if (reduced()) return;
+  const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, col = accentColor();
+  const ring = document.createElement('span'); ring.className = 'fx ring-fx';
+  Object.assign(ring.style, { left: cx - r.width / 2 + 'px', top: cy - r.height / 2 + 'px', width: r.width + 'px', height: r.height + 'px' }); document.body.append(ring);
+  ring.animate([{ transform: 'scale(.8)', opacity: .9 }, { transform: `scale(${big ? 2.1 : 1.5})`, opacity: 0 }], { duration: big ? 650 : 450, easing: 'cubic-bezier(.2,.8,.3,1)' }).onfinish = () => ring.remove();
+  const n = big ? 14 : 6;
+  for (let i = 0; i < n; i++) {
+    const d = document.createElement('span'); d.className = 'fx'; const sz = big ? 5 + Math.random() * 5 : 4 + Math.random() * 3;
+    Object.assign(d.style, { left: cx - sz / 2 + 'px', top: cy - sz / 2 + 'px', width: sz + 'px', height: sz + 'px', background: i % 3 ? col : 'color-mix(in srgb, ' + col + ' 45%, white)' });
+    document.body.append(d);
+    const a = (i / n) * Math.PI * 2 + Math.random() * .5, dist = (big ? 46 : 30) + Math.random() * (big ? 34 : 14);
+    d.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: `translate(${Math.cos(a) * dist}px, ${Math.sin(a) * dist}px) scale(.2)`, opacity: 0 }],
+      { duration: 520 + Math.random() * 260, easing: 'cubic-bezier(.15,.8,.3,1)' }).onfinish = () => d.remove();
+  }
+}
+function confetti() {
+  if (reduced()) return;
+  const col = accentColor(), W = innerWidth, cols = [col, 'color-mix(in srgb, ' + col + ' 50%, white)', 'color-mix(in srgb, ' + col + ' 60%, black)', '#ffffff'];
+  for (let i = 0; i < 70; i++) {
+    const d = document.createElement('span'); d.className = 'fx conf'; const w = 6 + Math.random() * 6, hgt = 8 + Math.random() * 8;
+    Object.assign(d.style, { left: W / 2 + (Math.random() - .5) * 60 + 'px', top: innerHeight * .28 + 'px', width: w + 'px', height: hgt + 'px', background: cols[i % cols.length] });
+    document.body.append(d);
+    const dx = (Math.random() - .5) * W * 1.1, up = -(120 + Math.random() * 240), fall = innerHeight * (.55 + Math.random() * .4), rot = (Math.random() - .5) * 1080;
+    d.animate([{ transform: 'translate(0,0) rotate(0)', opacity: 1 }, { transform: `translate(${dx * .6}px, ${up}px) rotate(${rot * .4}deg)`, opacity: 1, offset: .3 }, { transform: `translate(${dx}px, ${fall}px) rotate(${rot}deg)`, opacity: 0 }],
+      { duration: 1500 + Math.random() * 900, easing: 'cubic-bezier(.2,.6,.4,1)', delay: Math.random() * 120 }).onfinish = () => d.remove();
+  }
+}
+// after each render: animate every [data-pk] from its last value to its new one; on a tab open, from zero
+function runFx(enter, root = document) {
+  root.querySelectorAll('[data-pk]').forEach(el => {
+    const k = el.dataset.pk, nv = parseFloat(el.style.getPropertyValue('--p')) || 0; const ov = enter ? 0 : UI.lastP[k];
+    UI.lastP[k] = nv; if (ov == null || ov === nv || reduced()) return;
+    el.style.transition = 'none'; el.style.setProperty('--p', ov); el.getBoundingClientRect(); el.style.transition = ''; requestAnimationFrame(() => el.style.setProperty('--p', nv));
+  });
+  if (enter && !reduced() && root === document) {
+    [...document.querySelectorAll('#view .inner > *')].forEach((c, i) => c.style.animationDelay = Math.min(i, 10) * 45 + 'ms');
+    document.querySelectorAll('[data-count]').forEach(el => { const to = +el.dataset.count; if (to < 2) return; const t0 = performance.now(), dur = Math.min(900, 300 + to * 12);
+      const step = t => { const x = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - x, 3); el.textContent = Math.round(to * e); if (x < 1) requestAnimationFrame(step); }; el.textContent = '0'; requestAnimationFrame(step); });
+  }
+  const q = UI.fx; UI.fx = []; q.forEach(f => f());
+}
+
 // ---------- views ----------
-function ringSVG(p, size = 64) {
+function ringSVG(p, size = 64, key = 'sum') {
   const r = 26, c = 2 * Math.PI * r;
-  return `<svg class="ring" viewBox="0 0 64 64" style="width:${size}px;height:${size}px" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="${r}"/><circle class="fg" cx="32" cy="32" r="${r}" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - Math.min(1, p))}"/></svg>`;
+  return `<svg class="ring" viewBox="0 0 64 64" style="width:${size}px;height:${size}px" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="${r}"/><circle class="fg" cx="32" cy="32" r="${r}" stroke-dasharray="${c}" data-pk="${key}" style="--c:${c};--p:${Math.min(1, p)}"/></svg>`;
 }
 function habitRow(h) {
   const k = today(), week = h.per === 'week'; const n = week ? weekCount(h, k) : countOn(h, k); const tgt = h.target || 1; const full = n >= tgt; const s = streaks(h);
@@ -353,16 +460,16 @@ function habitRow(h) {
   const sub = [week ? `${n} of ${tgt} this week` : tgt > 1 ? `${n} of ${tgt} today` : (full ? 'Done today' : (scheduled(h, k) ? 'Not done yet' : schedLabel(h))),
     s.cur ? `${s.cur}-${s.unit} streak` : (s.best ? `Best ${plural(s.best, s.unit)}` : '')].filter(Boolean).join(' · ');
   const inner = full ? ic('check') : (tgt > 1 || week ? `<span>${n}</span>` : '');
-  return `<div class="card habit ${full ? 'done' : ''}">
-    <button class="hcheck ${full ? 'full' : ''}" style="--p:${Math.min(1, n / tgt)}" data-act="tap" data-h="${h.id}" aria-label="${esc(h.name)}: ${full ? 'done' : 'mark one'}">${inner}</button>
+  return `<div class="card habit ${full ? 'done' : ''}" data-hrow="${h.id}">
+    <button class="hcheck ${full ? 'full' : ''}" style="--p:${Math.min(1, n / tgt)}" data-pk="h-${h.id}" data-act="tap" data-h="${h.id}" aria-label="${esc(h.name)}: ${full ? 'done' : 'mark one'}">${inner}</button>
     <button class="grow" data-act="habit" data-h="${h.id}"><div class="hname">${esc(h.name)}</div><div class="hsub">${esc(sub)}</div></button>
     ${(tgt > 1 || week) && manual ? `<button class="minus" data-act="untap" data-h="${h.id}" aria-label="Undo one for ${esc(h.name)}">${ic('minus')}</button>` : ''}
   </div>`;
 }
 function quitRow(h) {
   const q = quitStats(h);
-  return `<div class="card quit">
-    <button class="grow" data-act="habit" data-h="${h.id}" style="text-align:left"><div class="big">${q.cur}<small>${q.cur === 1 ? 'day' : 'days'}</small></div><div class="hname" style="margin-top:6px">${esc(h.name)}</div><div class="hsub">${q.best > q.cur ? `Best ${plural(q.best, 'day')}` : q.cur ? 'Your best run yet' : 'Starting fresh'}</div></button>
+  return `<div class="card quit" data-q="${h.id}">
+    <button class="grow" data-act="habit" data-h="${h.id}" style="text-align:left"><div class="big"><span class="num" data-count="${q.cur}">${q.cur}</span><small>${q.cur === 1 ? 'day' : 'days'}</small></div><div class="hname" style="margin-top:6px">${esc(h.name)}</div><div class="hsub">${q.best > q.cur ? `Best ${plural(q.best, 'day')}` : q.cur ? 'Your best run yet' : 'Starting fresh'}</div></button>
     <button class="btn sm" data-act="slip" data-h="${h.id}">I slipped</button>
   </div>`;
 }
@@ -371,7 +478,7 @@ function vToday() {
   if (!active().length) return starterHTML();
   const due = daily.filter(h => scheduled(h, k)); const done = due.filter(h => doneOn(h, k)).length;
   let h = '';
-  if (due.length) h += `<div class="card summary">${ringSVG(done / due.length)}<div><div class="h3" style="font-weight:700;font-size:1.25rem">${done === due.length ? 'All done today' : `${done} of ${due.length} done`}</div><div class="muted small">${done === due.length ? 'Nice work. Keep the streaks going.' : `${plural(due.length - done, 'habit')} left today`}</div></div></div>`;
+  if (due.length) h += `<div class="card summary ${UI.allDone ? 'allin' : ''}">${ringSVG(done / due.length)}<div><div class="h3" style="font-weight:700;font-size:1.25rem">${done === due.length ? 'All done today' : `${done} of ${due.length} done`}</div><div class="muted small">${done === due.length ? 'Nice work. Keep the streaks going.' : `${plural(due.length - done, 'habit')} left today`}</div></div></div>`;
   const off = daily.filter(x => !scheduled(x, k));
   if (due.length) h += `<div class="sec">Daily</div>` + due.map(habitRow).join('');
   if (weekly.length) h += `<div class="sec">This week</div>` + weekly.map(habitRow).join('');
@@ -474,6 +581,105 @@ function vOptions() {
   <p class="muted small foot">Milestone · Version ${VERSION}</p>`;
 }
 
+// ---------- goals ----------
+const G = id => S.goals.find(g => g.id === id);
+const glog = g => (S.glog[g.id] = S.glog[g.id] || []);
+const fmtNumber = v => (+v).toLocaleString(undefined, { maximumFractionDigits: 2 });
+const fmtAmt = (v, u) => u === '$' ? (v < 0 ? '−$' : '$') + fmtNumber(Math.abs(v)) : `${fmtNumber(v)}${u ? ' ' + (Math.abs(v) === 1 && /[^s]s$/.test(u) ? u.slice(0, -1) : u) : ''}`;
+const monthOf = k => k.slice(0, 7);
+function goalSum(g, m) { return glog(g).filter(e => !m || monthOf(e.d) === m).reduce((a, e) => a + (+e.amt || 0), 0); }
+function goalNow(g) { return g.type === 'month' ? goalSum(g, monthOf(today())) : goalSum(g); }
+function lastMonths(n) { const out = []; const d = dparse(today()); d.setDate(1); for (let i = n - 1; i >= 0; i--) { const x = new Date(d.getFullYear(), d.getMonth() - i, 1); out.push(dkey(x).slice(0, 7)); } return out; }
+function monthStreak(g) { let n = 0; const ms = lastMonths(36).reverse(); const cm = monthOf(today()); for (const m of ms) { if (m < monthOf(g.created)) break; if (goalSum(g, m) >= g.target) n++; else if (m !== cm) break; } return n; }
+const GSUGGEST = [
+  { label: 'Make $5,000 a month', name: 'Monthly income', type: 'month', target: 5000, unit: '$' }, { label: 'Save $1,000 a month', name: 'Monthly savings', type: 'month', target: 1000, unit: '$' },
+  { label: 'Read 2 books a month', name: 'Read books', type: 'month', target: 2, unit: 'books' }, { label: 'Post 8 videos a month', name: 'Post videos', type: 'month', target: 8, unit: 'videos' },
+  { name: 'Buy a new car', type: 'once', target: 30000, unit: '$' }, { name: 'Emergency fund', type: 'once', target: 10000, unit: '$' },
+  { name: 'House down payment', type: 'once', target: 40000, unit: '$' }, { name: 'Pass my licensing exam', type: 'once', target: null, unit: '' },
+];
+function goalCard(g) {
+  const now = goalNow(g), tgt = g.target, p = tgt ? now / tgt : 0, hit = tgt && now >= tgt;
+  const t = today(), dim = new Date(dparse(t).getFullYear(), dparse(t).getMonth() + 1, 0).getDate(), left = dim - dparse(t).getDate();
+  let sub = '';
+  if (g.type === 'month') { const st = monthStreak(g); sub = hit ? `Hit for ${MON[dparse(t).getMonth()]}${now > tgt ? ` · ${fmtAmt(now - tgt, g.unit)} over` : ''}` : `${fmtAmt(tgt - now, g.unit)} to go · ${plural(left, 'day')} left`; if (st > 1) sub += ` · ${st} months in a row`; }
+  else { const due = g.due ? daysBetween(t, g.due) : null; sub = [tgt ? `${Math.round(p * 100)}%` : '', due != null ? (due >= 0 ? `${plural(due, 'day')} left` : `${plural(-due, 'day')} past the date`) : ''].filter(Boolean).join(' · '); }
+  return `<div class="card goal ${hit ? 'hit' : ''}" data-grow="${g.id}">
+    <div class="top"><button class="grow" data-act="goal" data-g="${g.id}" style="text-align:left"><div class="hname">${esc(g.name)}</div>${tgt ? `<div class="amt" style="margin-top:4px">${esc(fmtAmt(now, g.unit))} <small>of ${esc(fmtAmt(tgt, g.unit))}</small></div>` : ''}${sub ? `<div class="hsub">${esc(sub)}</div>` : ''}</button>
+    ${tgt ? `<button class="btn sm" data-act="g-add" data-g="${g.id}">${ic('plus')} Add</button>` : `<button class="btn sm primary" data-act="g-done" data-g="${g.id}">Done</button>`}</div>
+    ${tgt ? `<div class="bar"><i data-pk="g-${g.id}" style="--p:${Math.min(1, p)}"></i></div>` : ''}
+  </div>`;
+}
+function vGoals() {
+  const open = S.goals.filter(g => !g.done), monthly = open.filter(g => g.type === 'month'), once = open.filter(g => g.type === 'once'), done = S.goals.filter(g => g.done);
+  if (!S.goals.length) return `<div class="card" style="display:flex;flex-direction:column;gap:14px"><div><div style="font-weight:700;font-size:1.25rem">Set a goal</div><p class="muted small">Monthly targets reset each month. One-time goals stay until you reach them. Tap one to set your own numbers.</p></div>
+    <div class="lbl">Every month</div><div class="chips">${GSUGGEST.map((x, i) => x.type === 'month' ? `<button class="chip" data-act="g-suggest" data-i="${i}">${esc(x.label || x.name)}</button>` : '').join('')}</div>
+    <div class="lbl">One time</div><div class="chips">${GSUGGEST.map((x, i) => x.type === 'once' ? `<button class="chip" data-act="g-suggest" data-i="${i}">${esc(x.label || x.name)}</button>` : '').join('')}</div>
+    <button class="btn primary block" data-act="g-new">Make my own</button></div>`;
+  let h = '';
+  if (monthly.length) h += `<div class="sec">This month</div>` + monthly.map(goalCard).join('');
+  if (once.length) h += `<div class="sec">Working toward</div>` + once.map(goalCard).join('');
+  if (done.length) h += `<div class="sec">Achieved <span class="small muted">${done.length}</span></div>` + done.sort((a, b) => b.done.localeCompare(a.done)).map(g => `<button class="card achieved" data-act="goal" data-g="${g.id}"><span class="badge">${ic('check')}</span><span class="grow" style="text-align:left"><span class="hname" style="display:block">${esc(g.name)}</span><span class="hsub">${fmtDay(g.done)}${g.target ? ' · ' + esc(fmtAmt(goalSum(g), g.unit)) : ''}</span></span></button>`).join('');
+  if (!open.length) h = `<div class="card empty"><p>Nothing in progress.</p><button class="btn primary" data-act="g-new">Add a goal</button></div>` + h;
+  return h;
+}
+function goalSheet(id) {
+  const g = G(id); if (!g) return;
+  const body = () => {
+    const now = goalNow(g), tgt = g.target; const m = monthOf(today());
+    const ents = glog(g).filter(e => g.type === 'once' || monthOf(e.d) === m).sort((a, b) => b.d.localeCompare(a.d));
+    let h = '';
+    if (tgt) h += `<div class="card summary">${ringSVG(now / tgt, 72, 'gs-' + g.id)}<div><div class="amt" style="font-weight:700;font-size:1.5rem">${esc(fmtAmt(now, g.unit))}</div><div class="muted small">of ${esc(fmtAmt(tgt, g.unit))}${g.type === 'month' ? ' this month' : ''} · ${Math.round(now / tgt * 100)}%</div></div></div>`;
+    if (g.type === 'month') { const ms = lastMonths(6); const max = Math.max(tgt, ...ms.map(x => goalSum(g, x)));
+      h += `<div class="card"><div class="lbl" style="margin-bottom:10px">Last 6 months</div><div class="months">${ms.map(x => { const v = goalSum(g, x); return `<div class="m ${v >= tgt ? 'hit' : ''}" title="${esc(fmtAmt(v, g.unit))}"><i data-pk="gm-${g.id}-${x}" style="--p:${max ? v / max : 0}"></i><span>${MON[+x.slice(5) - 1].slice(0, 3)}</span></div>`; }).join('')}</div><p class="muted small" style="margin-top:8px">${plural(lastMonths(36).filter(x => x >= monthOf(g.created) && goalSum(g, x) >= tgt).length, 'month')} hit so far</p></div>`; }
+    if (g.due) { const d = daysBetween(today(), g.due); h += `<p class="muted small">Target date ${fmtDay(g.due)} · ${d >= 0 ? plural(d, 'day') + ' left' : plural(-d, 'day') + ' past'}</p>`; }
+    if (g.done) h += `<p class="small"><b>Achieved ${fmtDay(g.done)}</b></p>`;
+    if (tgt) h += `<div class="card"><div class="lbl">${g.type === 'month' ? 'This month' : 'History'}</div><div class="list" style="margin-top:4px">${ents.length ? ents.map(e => `<div class="entry"><div class="grow"><b>${esc(fmtAmt(e.amt, g.unit))}</b><div class="muted small">${fmtDay(e.d)}${e.note ? ' · ' + esc(e.note) : ''}</div></div><button class="minus" data-act="g-del-e" data-g="${g.id}" data-e="${e.id}" aria-label="Remove">${ic('x')}</button></div>`).join('') : '<p class="muted small" style="padding:8px 0">Nothing added yet.</p>'}</div></div>`;
+    h += `<div class="row">${tgt && !g.done ? `<button class="btn primary grow" data-act="g-add" data-g="${g.id}">${ic('plus')} Add</button>` : ''}${g.type === 'once' ? `<button class="btn grow" data-act="g-done" data-g="${g.id}">${g.done ? 'Reopen' : 'Mark achieved'}</button>` : ''}</div>
+      <button class="btn block" data-act="g-edit" data-g="${g.id}">${ic('edit')} Edit goal</button>`;
+    return h;
+  };
+  const sh = openSheet(g.name, body()); sh.dataset.goal = id; sh._body = body; runFx(true, sh);
+}
+function refreshGoalSheet() { if (sheetOpen && sheetOpen.sh.dataset.goal) { const sh = sheetOpen.sh; if (!G(sh.dataset.goal)) return closeSheet(); $('.inner', sh).innerHTML = sh._body(); } }
+function addAmount(id) {
+  const g = G(id); if (!g) return; const back = sheetOpen && sheetOpen.sh.dataset.goal;
+  const sh = openSheet(`Add to ${g.name}`, `<input class="txt amt-in" id="ga" inputmode="decimal" placeholder="${g.unit === '$' ? '$0' : '0'}" aria-label="Amount${g.unit && g.unit !== '$' ? ' in ' + esc(g.unit) : ''}">
+    ${g.unit && g.unit !== '$' ? `<p class="muted small" style="text-align:center">${esc(g.unit)}</p>` : ''}
+    <div class="field"><label class="lbl" for="gd">Date</label><input type="date" class="txt" id="gd" value="${today()}" max="${today()}"></div>
+    <div class="field"><label class="lbl" for="gn">Note</label><input class="txt" id="gn" placeholder="Optional, like a client's name" autocomplete="off"></div>
+    <button class="btn primary block" id="ga-ok">Add</button>`);
+  setTimeout(() => { const i = $('#ga', sh); if (i) i.focus(); }, 380);
+  const go = () => {
+    const amt = parseFloat(String($('#ga', sh).value).replace(/[$,\s]/g, '')); if (!isFinite(amt) || !amt) { toast('Enter an amount'); return; }
+    const d = $('#gd', sh).value || today(); const before = goalNow(g);
+    glog(g).push({ id: uid(), d, amt, note: $('#gn', sh).value.trim() || undefined }); save();
+    const after = goalNow(g); closeSheet(true);
+    if (navigator.vibrate) navigator.vibrate(12);
+    const crossed = g.target && before < g.target && after >= g.target;
+    UI.fx.push(() => { const row = $(`[data-grow="${g.id}"]`); if (row) { row.classList.add('sheen'); const b = $('.btn', row); if (b) burst(b, crossed); } if (crossed) setTimeout(confetti, 200); });
+    if (crossed && g.type === 'once') { g.done = today(); save(); toast(`Goal reached: ${g.name}`); }
+    else if (crossed) toast(`You hit it for ${MON[dparse(today()).getMonth()]}`);
+    else toast(`Added ${fmtAmt(amt, g.unit)}`, () => { S.glog[g.id] = glog(g).filter(e => e.d !== d || e.amt !== amt); save(); render(); });
+    render(); if (back) goalSheet(back);
+  };
+  $('#ga-ok', sh).onclick = go; $('#ga', sh).addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+}
+function goalEdit(id, preset) {
+  const g0 = id ? G(id) : null;
+  const E = UI.gedit = g0 ? JSON.parse(JSON.stringify(g0)) : Object.assign({ id: null, name: '', type: 'month', target: null, unit: '$', due: '' }, preset || {});
+  const body = () => `<div class="field"><label class="lbl" for="g-name">Goal</label><input id="g-name" class="txt" value="${esc(E.name)}" placeholder="${E.type === 'month' ? 'For example, Make $5,000' : 'For example, Buy a new car'}" autocomplete="off"></div>
+    <div class="seg"><button data-act="g-type" data-v="month" aria-pressed="${E.type === 'month'}">Every month</button><button data-act="g-type" data-v="once" aria-pressed="${E.type === 'once'}">One time</button></div>
+    <div class="field"><label class="lbl" for="g-tgt">${E.type === 'month' ? 'Target each month' : 'Target amount'}${E.type === 'once' ? ' <span class="muted small" style="font-weight:400">(optional)</span>' : ''}</label>
+      <div class="row"><input id="g-tgt" class="txt grow" inputmode="decimal" value="${E.target ?? ''}" placeholder="${E.type === 'once' ? 'Leave empty for a simple checkbox' : 'For example, 5000'}"><div class="seg" style="flex:none"><button data-act="g-unit" data-v="$" aria-pressed="${E.unit === '$'}">$</button><button data-act="g-unit" data-v="x" aria-pressed="${E.unit !== '$'}">Count</button></div></div>
+      ${E.unit !== '$' ? `<input id="g-u" class="txt" value="${esc(E.unit)}" placeholder="What you're counting, like books, miles, clients" autocomplete="off">` : ''}</div>
+    ${E.type === 'once' ? `<div class="field"><label class="lbl" for="g-due">Target date <span class="muted small" style="font-weight:400">(optional)</span></label><input type="date" id="g-due" class="txt" value="${E.due || ''}"></div>` : ''}
+    <button class="btn primary block" data-act="g-save">${g0 ? 'Save' : 'Add goal'}</button>
+    ${g0 ? `<button class="btn block danger" data-act="g-delete">Delete goal</button>` : ''}`;
+  const sh = openSheet(g0 ? 'Edit goal' : 'New goal', body(), () => { UI.gedit = null; }); sh._body = body; sh.dataset.gedit = '1';
+  sh.addEventListener('input', e => { const t = e.target; if (t.id === 'g-name') E.name = t.value; if (t.id === 'g-tgt') E.target = t.value; if (t.id === 'g-u') E.unit = t.value; if (t.id === 'g-due') E.due = t.value; });
+}
+function refreshGEdit() { if (sheetOpen && sheetOpen.sh.dataset.gedit) { const sh = sheetOpen.sh; $('.inner', sh).innerHTML = sh._body(); } }
+
 // ---------- sheets ----------
 let sheetOpen = null;
 function openSheet(title, body, onClose) {
@@ -552,7 +758,7 @@ function editSheet(id) {
 function refreshEdit() { if (sheetOpen && sheetOpen.sh.dataset.edit) { const sh = sheetOpen.sh; const y = $('.sheet-body', sh).scrollTop; $('.inner', sh).innerHTML = sh._body(); $('.sheet-body', sh).scrollTop = y; } }
 
 // ---------- render ----------
-const TITLES = { today: 'Today', calendar: 'Calendar', options: 'Options' };
+const TITLES = { today: 'Today', goals: 'Goals', calendar: 'Calendar', options: 'Options' };
 function applyLook() {
   const r = document.documentElement; r.dataset.accent = S.settings.accent; r.dataset.tint = S.settings.tint;
   r.classList.toggle('force-dark', S.settings.theme === 'dark'); r.classList.toggle('force-light', S.settings.theme === 'light');
@@ -560,22 +766,48 @@ function applyLook() {
 function render() {
   BM = null; applyLook();
   $('#title').textContent = TITLES[UI.tab];
-  $('#subtitle').textContent = UI.tab === 'today' ? fmtDay(today()) : UI.tab === 'calendar' ? 'Streaks and days since' : '';
-  $('#top-act').innerHTML = UI.tab !== 'options' && active().length ? `<button class="icon-btn" data-act="new" aria-label="Add a habit">${ic('plus')}</button>` : '';
+  const t = today(), left = new Date(dparse(t).getFullYear(), dparse(t).getMonth() + 1, 0).getDate() - dparse(t).getDate();
+  $('#subtitle').textContent = UI.tab === 'today' ? fmtDay(t) : UI.tab === 'calendar' ? 'Streaks and days since' : UI.tab === 'goals' ? `${MON[dparse(t).getMonth()]} · ${plural(left, 'day')} left` : '';
+  $('#top-act').innerHTML = UI.tab === 'goals' ? (S.goals.length ? `<button class="icon-btn" data-act="g-new" aria-label="Add a goal">${ic('plus')}</button>` : '') : UI.tab !== 'options' && active().length ? `<button class="icon-btn" data-act="new" aria-label="Add a habit">${ic('plus')}</button>` : '';
   document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-current', t.dataset.tab === UI.tab ? 'page' : 'false'));
   const v = $('#view'); const y = v.scrollTop;
-  v.innerHTML = `<div class="inner">${UI.tab === 'today' ? vToday() : UI.tab === 'calendar' ? vCalendar() : vOptions()}</div>`;
+  const enter = UI.enter; UI.enter = false;
+  v.innerHTML = `<div class="inner ${enter ? 'enter' : ''}">${UI.tab === 'today' ? vToday() : UI.tab === 'goals' ? vGoals() : UI.tab === 'calendar' ? vCalendar() : vOptions()}</div>`;
   v.scrollTop = y;
-  refreshHabitSheet(); refreshDaySheet();
+  refreshHabitSheet(); refreshDaySheet(); refreshGoalSheet();
+  { const k = today(); const dueNow = good().filter(x => x.per === 'day' && scheduled(x, k)); UI.wasAll = dueNow.length > 0 && dueNow.every(x => doneOn(x, k)); }
+  runFx(enter);
 }
 
 // ---------- events ----------
 const H = id => S.habits.find(h => h.id === id);
 const ACT = {
-  tab: el => { UI.tab = el.dataset.tab; UI.month = null; $('#view').scrollTop = 0; render(); },
+  goal: el => goalSheet(el.dataset.g),
+  'g-add': el => addAmount(el.dataset.g),
+  'g-new': () => goalEdit(null),
+  'g-suggest': el => { const { label, ...g } = GSUGGEST[+el.dataset.i]; goalEdit(null, g); },
+  'g-edit': el => goalEdit(el.dataset.g),
+  'g-type': el => { UI.gedit.type = el.dataset.v; refreshGEdit(); },
+  'g-unit': el => { const E = UI.gedit; E.unit = el.dataset.v === '$' ? '$' : (E.unit === '$' ? '' : E.unit); refreshGEdit(); },
+  'g-save': () => {
+    const E = UI.gedit; E.name = ($('#g-name').value || '').trim(); if (!E.name) { toast('Name your goal'); $('#g-name').focus(); return; }
+    const t = parseFloat(String($('#g-tgt').value || '').replace(/[$,\s]/g, '')); E.target = isFinite(t) && t > 0 ? t : null;
+    if (E.type === 'month' && !E.target) { toast('Set a target for the month'); $('#g-tgt').focus(); return; }
+    if (E.unit !== '$') E.unit = (($('#g-u') || {}).value || E.unit || '').trim();
+    if (E.type === 'month') E.due = '';
+    if (E.id) { const i = S.goals.findIndex(g => g.id === E.id); S.goals[i] = { ...S.goals[i], ...E }; } else S.goals.push({ ...E, id: uid(), created: today(), done: '' });
+    save(); closeSheet(); UI.enter = !E.id; render(); toast(E.id ? 'Saved' : 'Goal added');
+  },
+  'g-delete': async () => { const g = G(UI.gedit.id); closeSheet(true); const ok = await confirmBox(`Delete ${g.name}?`, 'Everything you logged for it goes too.', 'Delete'); if (!ok) return;
+    const snap = JSON.stringify(S); S.goals = S.goals.filter(x => x.id !== g.id); delete S.glog[g.id]; save(); render(); toast('Deleted', () => { S = JSON.parse(snap); save(); render(); }); },
+  'g-done': el => { const g = G(el.dataset.g); const was = !!g.done; g.done = was ? '' : today(); save();
+    if (!was) { if (navigator.vibrate) navigator.vibrate([15, 40, 25]); setTimeout(confetti, 150); toast(`Achieved: ${g.name}`, () => { g.done = ''; save(); render(); }); }
+    if (sheetOpen && sheetOpen.sh.dataset.goal) closeSheet(); render(); },
+  'g-del-e': el => { const g = G(el.dataset.g); const i = glog(g).findIndex(e => e.id === el.dataset.e); if (i < 0) return; const [e] = glog(g).splice(i, 1); save(); render(); toast('Removed', () => { glog(g).push(e); save(); render(); }); },
+  tab: el => { if (UI.tab === el.dataset.tab) { $('#view').scrollTo({ top: 0, behavior: 'smooth' }); return; } UI.tab = el.dataset.tab; UI.month = null; UI.enter = true; $('#view').scrollTop = 0; render(); },
   close: () => closeSheet(),
   tap: el => tapHabit(H(el.dataset.h)),
-  untap: el => { const h = H(el.dataset.h), k = today(); const n = (S.logs[k] && S.logs[k][h.id]) || 0; if (n) setCount(h, k, n - 1); render(); },
+  untap: el => { const h = H(el.dataset.h), k = today(); const n = (S.logs[k] && S.logs[k][h.id]) || 0; if (n) setCount(h, k, n - 1); UI.fx.push(() => { const c = $(`.hcheck[data-h="${h.id}"]`); if (c) c.classList.add('unpop'); }); render(); },
   habit: el => habitSheet(el.dataset.h),
   slip: el => logSlip(H(el.dataset.h)),
   pick: el => { const i = +el.dataset.i; UI.picks.has(i) ? UI.picks.delete(i) : UI.picks.add(i); render(); },
@@ -629,7 +861,7 @@ document.addEventListener('click', e => {
   const fn = ACT[el.dataset.act]; if (fn) { e.preventDefault(); fn(el); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheetOpen) closeSheet(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); }); // new day, or a workout logged in Benchmark
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { UI.enter = true; render(); } }); // new day, or a workout logged in Benchmark
 let lastDay = today(); setInterval(() => { if (today() !== lastDay) { lastDay = today(); render(); } }, 60000);
 
 render();
