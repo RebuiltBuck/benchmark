@@ -124,6 +124,7 @@ p { margin: 0; }
 .hcheck > * { position: relative; }
 .hcheck.full { background: var(--accent-grad); color: var(--accent-ink); box-shadow: 0 6px 18px -6px var(--glow); }
 .hcheck.full::before { display: none; }
+.hcheck .pct { font-size: .75rem; font-weight: 700; }
 .hcheck .ic { width: 1.5rem; height: 1.5rem; stroke-width: 2.6; }
 .hname { font-weight: 700; font-size: 1.0625rem; line-height: 1.25; text-align: left; }
 .hsub { color: var(--muted); font-size: .875rem; }
@@ -261,7 +262,7 @@ p { margin: 0; }
 'use strict';
 // ---------- storage ----------
 const KEY = 'milestone.v1';
-const VERSION = 3;
+const VERSION = 4;
 const blank = () => ({ v: 1, settings: { accent: 'chalk', tint: 'off', theme: 'auto', weekStart: 0, bmLink: true }, habits: [], logs: {}, slips: {}, goals: [], glog: {} });
 let S = blank();
 try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(blank(), JSON.parse(raw)); } catch (e) {}
@@ -598,15 +599,14 @@ const GSUGGEST = [
   { name: 'House down payment', type: 'once', target: 40000, unit: '$' }, { name: 'Pass my licensing exam', type: 'once', target: null, unit: '' },
 ];
 function goalCard(g) {
-  const now = goalNow(g), tgt = g.target, p = tgt ? now / tgt : 0, hit = tgt && now >= tgt;
-  const t = today(), dim = new Date(dparse(t).getFullYear(), dparse(t).getMonth() + 1, 0).getDate(), left = dim - dparse(t).getDate();
-  let sub = '';
-  if (g.type === 'month') { const st = monthStreak(g); sub = hit ? `Hit for ${MON[dparse(t).getMonth()]}${now > tgt ? ` · ${fmtAmt(now - tgt, g.unit)} over` : ''}` : `${fmtAmt(tgt - now, g.unit)} to go · ${plural(left, 'day')} left`; if (st > 1) sub += ` · ${st} months in a row`; }
-  else { const due = g.due ? daysBetween(t, g.due) : null; sub = [tgt ? `${Math.round(p * 100)}%` : '', due != null ? (due >= 0 ? `${plural(due, 'day')} left` : `${plural(-due, 'day')} past the date`) : ''].filter(Boolean).join(' · '); }
-  return `<div class="card goal ${hit ? 'hit' : ''}" data-grow="${g.id}">
-    <div class="top"><button class="grow" data-act="goal" data-g="${g.id}" style="text-align:left"><div class="hname">${esc(g.name)}</div>${tgt ? `<div class="amt" style="margin-top:4px">${esc(fmtAmt(now, g.unit))} <small>of ${esc(fmtAmt(tgt, g.unit))}</small></div>` : ''}${sub ? `<div class="hsub">${esc(sub)}</div>` : ''}</button>
-    ${tgt ? `<button class="btn sm" data-act="g-add" data-g="${g.id}">${ic('plus')} Add</button>` : `<button class="btn sm primary" data-act="g-done" data-g="${g.id}">Done</button>`}</div>
-    ${tgt ? `<div class="bar"><i data-pk="g-${g.id}" style="--p:${Math.min(1, p)}"></i></div>` : ''}
+  // same shape as a habit row: progress circle (tap to add, or to finish a simple goal), name, one short line
+  const now = goalNow(g), tgt = g.target, p = tgt ? Math.min(1, now / tgt) : (g.done ? 1 : 0), full = !!g.done || (tgt && now >= tgt);
+  const sub = g.done ? `Achieved ${fmtDay(g.done)}` : tgt ? `${fmtAmt(now, g.unit)} of ${fmtAmt(tgt, g.unit)}` : g.due ? (daysBetween(today(), g.due) >= 0 ? `${plural(daysBetween(today(), g.due), 'day')} left` : 'Past the target date') : 'Tap the circle when it\'s done';
+  const act = g.done ? 'goal' : tgt ? 'g-add' : 'g-done';
+  const inner = full ? ic('check') : tgt ? `<span class="pct">${Math.min(99, Math.floor(p * 100))}%</span>` : '';
+  return `<div class="card habit ${full ? 'done' : ''}" data-grow="${g.id}">
+    <button class="hcheck ${full ? 'full' : ''}" style="--p:${p}" data-pk="g-${g.id}" data-act="${act}" data-g="${g.id}" aria-label="${esc(g.name)}: ${full ? 'done' : tgt ? 'add progress' : 'mark done'}">${inner}</button>
+    <button class="grow" data-act="goal" data-g="${g.id}"><div class="hname">${esc(g.name)}</div><div class="hsub">${esc(sub)}</div></button>
   </div>`;
 }
 function vGoals() {
@@ -616,9 +616,9 @@ function vGoals() {
     <div class="lbl">One time</div><div class="chips">${GSUGGEST.map((x, i) => x.type === 'once' ? `<button class="chip" data-act="g-suggest" data-i="${i}">${esc(x.label || x.name)}</button>` : '').join('')}</div>
     <button class="btn primary block" data-act="g-new">Make my own</button></div>`;
   let h = '';
-  if (monthly.length) h += `<div class="sec">This month</div>` + monthly.map(goalCard).join('');
-  if (once.length) h += `<div class="sec">Working toward</div>` + once.map(goalCard).join('');
-  if (done.length) h += `<div class="sec">Achieved <span class="small muted">${done.length}</span></div>` + done.sort((a, b) => b.done.localeCompare(a.done)).map(g => `<button class="card achieved" data-act="goal" data-g="${g.id}"><span class="badge">${ic('check')}</span><span class="grow" style="text-align:left"><span class="hname" style="display:block">${esc(g.name)}</span><span class="hsub">${fmtDay(g.done)}${g.target ? ' · ' + esc(fmtAmt(goalSum(g), g.unit)) : ''}</span></span></button>`).join('');
+  if (monthly.length) h += `<div class="sec">Monthly</div>` + monthly.map(goalCard).join('');
+  if (once.length) h += `<div class="sec">One time</div>` + once.map(goalCard).join('');
+  if (done.length) h += `<div class="sec">Achieved</div>` + done.sort((a, b) => b.done.localeCompare(a.done)).map(goalCard).join('');
   if (!open.length) h = `<div class="card empty"><p>Nothing in progress.</p><button class="btn primary" data-act="g-new">Add a goal</button></div>` + h;
   return h;
 }
@@ -656,7 +656,7 @@ function addAmount(id) {
     const after = goalNow(g); closeSheet(true);
     if (navigator.vibrate) navigator.vibrate(12);
     const crossed = g.target && before < g.target && after >= g.target;
-    UI.fx.push(() => { const row = $(`[data-grow="${g.id}"]`); if (row) { row.classList.add('sheen'); const b = $('.btn', row); if (b) burst(b, crossed); } if (crossed) setTimeout(confetti, 200); });
+    UI.fx.push(() => { const row = $(`[data-grow="${g.id}"]`); if (row) { const c = $('.hcheck', row); if (c) { c.classList.add('pop'); burst(c, crossed); } if (crossed) row.classList.add('sheen'); } if (crossed) setTimeout(confetti, 200); });
     if (crossed && g.type === 'once') { g.done = today(); save(); toast(`Goal reached: ${g.name}`); }
     else if (crossed) toast(`You hit it for ${MON[dparse(today()).getMonth()]}`);
     else toast(`Added ${fmtAmt(amt, g.unit)}`, () => { S.glog[g.id] = glog(g).filter(e => e.d !== d || e.amt !== amt); save(); render(); });
@@ -801,7 +801,7 @@ const ACT = {
   'g-delete': async () => { const g = G(UI.gedit.id); closeSheet(true); const ok = await confirmBox(`Delete ${g.name}?`, 'Everything you logged for it goes too.', 'Delete'); if (!ok) return;
     const snap = JSON.stringify(S); S.goals = S.goals.filter(x => x.id !== g.id); delete S.glog[g.id]; save(); render(); toast('Deleted', () => { S = JSON.parse(snap); save(); render(); }); },
   'g-done': el => { const g = G(el.dataset.g); const was = !!g.done; g.done = was ? '' : today(); save();
-    if (!was) { if (navigator.vibrate) navigator.vibrate([15, 40, 25]); setTimeout(confetti, 150); toast(`Achieved: ${g.name}`, () => { g.done = ''; save(); render(); }); }
+    if (!was) { if (navigator.vibrate) navigator.vibrate([15, 40, 25]); setTimeout(confetti, 150); UI.fx.push(() => { const c = $(`[data-grow="${g.id}"] .hcheck`); if (c) { c.classList.add('pop'); burst(c, true); } }); toast(`Achieved: ${g.name}`, () => { g.done = ''; save(); render(); }); }
     if (sheetOpen && sheetOpen.sh.dataset.goal) closeSheet(); render(); },
   'g-del-e': el => { const g = G(el.dataset.g); const i = glog(g).findIndex(e => e.id === el.dataset.e); if (i < 0) return; const [e] = glog(g).splice(i, 1); save(); render(); toast('Removed', () => { glog(g).push(e); save(); render(); }); },
   tab: el => { if (UI.tab === el.dataset.tab) { $('#view').scrollTo({ top: 0, behavior: 'smooth' }); return; } UI.tab = el.dataset.tab; UI.month = null; UI.enter = true; $('#view').scrollTop = 0; render(); },
